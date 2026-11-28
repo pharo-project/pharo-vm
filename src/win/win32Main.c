@@ -27,6 +27,12 @@ WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdS
 	}
 
 	sizes = (int*)malloc(sizeof(int)*numberOfArgs);
+	if( NULL == sizes )
+	{
+		logError("Failed to allocate argument size array");
+		LocalFree(wideArgs);
+		return 1;
+	}
    
 	for( i=0; i<numberOfArgs; i++){
 		sizes[i] = WideCharToMultiByte(CP_UTF8, 0, wideArgs[i], -1, NULL, 0, NULL, FALSE);
@@ -35,6 +41,13 @@ WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdS
 
 	totalSize += sizeof(char*) * numberOfArgs;
 	argsInUtf8 = malloc(totalSize);
+	if( NULL == argsInUtf8 )
+	{
+		logError("Failed to allocate UTF-8 argument buffer");
+		free((void*)sizes);
+		LocalFree(wideArgs);
+		return 1;
+	}
 	
 	currentString = (char *)&argsInUtf8[numberOfArgs];
 	
