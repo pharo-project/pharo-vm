@@ -38,6 +38,7 @@
 #include <string.h>
 #include <ctype.h>
 #include <sys/time.h>
+#include <time.h>
 #include <locale.h>
 #include <langinfo.h>
 
@@ -673,15 +674,18 @@ sqInt sqLocGetVMOffsetToUTC(void)
  */
 sqInt sqLocGetTimezoneOffset(void)
 {
+  time_t now = time(0);
+  struct tm localNow;
+  if (localtime_r(&now, &localNow) == NULL)
+    return 0;
+
   /* Match the behaviour of convertToSqueakTime(). */
 #ifdef HAVE_TM_GMTOFF
-  time_t now= time(0);
-  return localtime(&now)->tm_gmtoff / 60;
+  return localNow.tm_gmtoff / 60;
 #else
 # ifdef HAVE_TIMEZONE
   extern long timezone;
-  extern int daylight;
-  return daylight * 60 - timezone / 60;
+  return ((localNow.tm_isdst > 0) ? 60 : 0) - timezone / 60;
 # else
 #  error: cannot determine timezone correction
 # endif
@@ -692,8 +696,11 @@ sqInt sqLocGetTimezoneOffset(void)
  */
 sqInt sqLocDaylightSavings(void)
 {
-  time_t now= time(0);
-  return localtime(&now)->tm_isdst > 0;
+  time_t now = time(0);
+  struct tm localNow;
+  if (localtime_r(&now, &localNow) == NULL)
+    return 0;
+  return localNow.tm_isdst > 0;
 }
 
 /* Answer the number of characters in the long date format.
