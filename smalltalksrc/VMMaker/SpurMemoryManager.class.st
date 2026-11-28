@@ -6357,9 +6357,12 @@ SpurMemoryManager >> growOldSpaceByAtLeast: minAmmount callingOperation: aString
 			total := segmentManager totalBytesInSegments.
 			total >= maxOldSpaceSize ifTrue: [
 					self
-						logError:
-						'Could not allocate more memory while %s. MaxOldSpaceSize reached.'
-						_: aString.
+						cCode: [
+							self
+								logError:
+								'Could not allocate more memory while %s. MaxOldSpaceSize reached.'
+								_: aString ]
+						inSmalltalk: [ "return nil in simulation as in C" ].
 					^ nil ].
 			headroom := maxOldSpaceSize - total.
 			headroom < ammount ifTrue: [
@@ -6367,9 +6370,12 @@ SpurMemoryManager >> growOldSpaceByAtLeast: minAmmount callingOperation: aString
 					< (minAmmount + (self baseHeaderSize * 2 + self bridgeSize))
 						ifTrue: [
 								self
-									logError:
-									'Required space is bigger than the headroom while %s. Could not allocate'
-									_: aString.
+									cCode: [
+										self
+											logError:
+											'Required space is bigger than the headroom while %s. Could not allocate'
+											_: aString ]
+									inSmalltalk: [ "return nil in simulation as in C" ].
 								^ nil ].
 					ammount := headroom ] ].
 
@@ -13166,22 +13172,40 @@ SpurMemoryManager >> sufficientSpaceAfterGC: numBytes [
 	 which is a stop-the-world a young generation reclaimer.  In Spur
 	 we run the scavenger.  Answer if space is not low."
 
-	| heapSizePostGC |
+	| heapSizePostGC didFullGC growthFailed |
 	self assert: numBytes = 0.
 	self scavengingGCTenuringIf: TenureByAge.
 	heapSizePostGC := segmentManager totalOldSpaceCapacity
 	                  - totalFreeOldSpace.
+	didFullGC := false.
 	(heapSizePostGC - heapSizeAtPreviousGC) asFloat
 	/ heapSizeAtPreviousGC >= heapGrowthToSizeGCRatio ifTrue: [
-		self fullGC ].
+		self fullGC.
+		didFullGC := true ].
+	growthFailed := false.
 	[
 	totalFreeOldSpace < growHeadroom and: [
 		(self growOldSpaceByAtLeast: 0 callingOperation: 'ensuring sufficient space after GC')
-			notNil ] ] whileTrue: [
+			ifNil: [
+				growthFailed := true.
+				false ]
+			ifNotNil: [ true ] ] ] whileTrue: [
 		totalFreeOldSpace >= growHeadroom ifTrue: [ ^ true ] ].
-	lowSpaceThreshold > totalFreeOldSpace ifTrue: [ "space is low"
-		lowSpaceThreshold := 0. "avoid signalling low space twice"
-		^ false ].
+	"If oldSpace could not grow to maintain growHeadroom (e.g. maxOldSpaceSize
+	 reached), run a fullGC to reclaim dead old-space objects before deciding
+	 whether space is critically low."
+	(growthFailed and: [ didFullGC not ]) ifTrue: [
+		self fullGC ].
+	"When oldSpace cannot grow, the next scavenge can tenure up to eden + pastSpace
+	 bytes into oldSpace and abort in copyToOldSpace: if free oldSpace is exhausted.
+	 Signal low space proactively while the image can still recover via OutOfMemory."
+	(lowSpaceThreshold > totalFreeOldSpace or: [
+		 growthFailed and: [
+			 lowSpaceThreshold > 0 and: [
+				 totalFreeOldSpace < (scavenger eden spaceSize + scavenger pastSpace spaceSize) ] ] ])
+		ifTrue: [ "space is low"
+			lowSpaceThreshold := 0. "avoid signalling low space twice"
+			^ false ].
 	^ true
 ]
 
