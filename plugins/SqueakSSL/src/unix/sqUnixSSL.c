@@ -154,8 +154,15 @@ sqInt sqCreateSSL(void) {
 	sqSSL *ssl = NULL;
 
 	ssl = calloc(1, sizeof(sqSSL));
+	if(ssl == NULL) return 0;
 	ssl->bioRead = BIO_new(BIO_s_mem());
 	ssl->bioWrite = BIO_new(BIO_s_mem());
+	if(ssl->bioRead == NULL || ssl->bioWrite == NULL) {
+		BIO_free_all(ssl->bioRead);
+		BIO_free_all(ssl->bioWrite);
+		free(ssl);
+		return 0;
+	}
 	BIO_set_close(ssl->bioRead, BIO_CLOSE);
 	BIO_set_close(ssl->bioWrite, BIO_CLOSE);
 
@@ -166,7 +173,14 @@ sqInt sqCreateSSL(void) {
 	if(handle >= handleMax) {
 		int i, delta = 100;
 		/* Resize the handle buffer */
-		handleBuf = realloc(handleBuf, (handleMax+delta)*sizeof(void*));
+		sqSSL **newBuf = realloc(handleBuf, (handleMax+delta)*sizeof(void*));
+		if(newBuf == NULL) {
+			BIO_free_all(ssl->bioRead);
+			BIO_free_all(ssl->bioWrite);
+			free(ssl);
+			return 0;
+		}
+		handleBuf = newBuf;
 		for(i = handleMax; i < handleMax+delta; i++)
 			handleBuf[i] = NULL;
 		handleMax += delta;
