@@ -37,6 +37,10 @@ TSQueue *threadsafe_queue_new(Semaphore *semaphore) {
 	}
 
 	TSQueue *queue = (TSQueue *) malloc(sizeof(TSQueue));
+	if (queue == NULL) {
+		platform_semaphore_free(mutex);
+		return NULL;
+	}
 	queue->mutex = mutex;
 	queue->semaphore = semaphore;
 	queue->first = NULL;
@@ -87,6 +91,10 @@ int threadsafe_queue_size(TSQueue *queue) {
  **/
 void threadsafe_queue_put(TSQueue *queue, void *element) {
 	TSQueueNode *node = (TSQueueNode *) malloc(sizeof(TSQueueNode));
+	if (node == NULL) {
+		perror("malloc error in threadsafe_queue_put");
+		return;
+	}
 	node->element = element;
 	node->next = NULL;
 
