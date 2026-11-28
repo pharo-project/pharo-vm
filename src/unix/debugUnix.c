@@ -27,6 +27,8 @@
 # include <execinfo.h>
 #endif
 
+#include <errno.h>
+#include <pthread.h>
 #include <signal.h>
 #include <string.h>
 #include <unistd.h>
@@ -59,7 +61,13 @@ writeStderrAsyncSignalSafe(const char *msg, size_t len)
 {
 	while (len > 0) {
 		ssize_t written = write(STDERR_FILENO, msg, len);
-		if (written <= 0) {
+		if (written < 0) {
+			if (errno == EINTR) {
+				continue;
+			}
+			break;
+		}
+		if (written == 0) {
 			break;
 		}
 		msg += written;
@@ -70,6 +78,7 @@ writeStderrAsyncSignalSafe(const char *msg, size_t len)
 static void
 crashReportWatchdogExpired(int sig)
 {
+	(void)sig;
 	static const char msg[] =
 		"\nVM crash-report handler timed out (deadlocked, most likely inside the "
 		"allocator); terminating.\n";
@@ -108,7 +117,7 @@ void doReport(char* fault, ucontext_t *uap){
 	sigaction(SIGALRM, &watchdog, &prevAlarm);
 	sigemptyset(&alarmMask);
 	sigaddset(&alarmMask, SIGALRM);
-	sigprocmask(SIG_UNBLOCK, &alarmMask, &prevMask);
+	pthread_sigmask(SIG_UNBLOCK, &alarmMask, &prevMask);
 	alarm(CRASH_REPORT_WATCHDOG_SECONDS);
 
 	ctime_r(&now,ctimebuf);
@@ -132,7 +141,7 @@ void doReport(char* fault, ucontext_t *uap){
 
 	/* Report finished; disarm the watchdog and restore SIGALRM. */
 	alarm(0);
-	sigprocmask(SIG_SETMASK, &prevMask, NULL);
+	pthread_sigmask(SIG_SETMASK, &prevMask, NULL);
 	sigaction(SIGALRM, &prevAlarm, NULL);
 	reporting = 0;
 }
