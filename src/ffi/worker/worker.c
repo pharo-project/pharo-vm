@@ -84,7 +84,23 @@ static void executeWorkerTask(Worker *worker, WorkerTask *task);
 
 Worker *worker_newSpawning(int spawn) {
     Worker *worker = (Worker *)malloc(sizeof(Worker));
-    
+    if (worker == NULL) {
+        return NULL;
+    }
+
+    Semaphore *queueSem = platform_semaphore_new(0);
+    if (queueSem == NULL) {
+        free(worker);
+        return NULL;
+    }
+
+    worker->taskQueue = threadsafe_queue_new(queueSem);
+    if (worker->taskQueue == NULL) {
+        platform_semaphore_free(queueSem);
+        free(worker);
+        return NULL;
+    }
+
     worker->hasToQuit = false;
     worker->nestedRuns = 0;
     worker->next = NULL;
@@ -93,7 +109,6 @@ Worker *worker_newSpawning(int spawn) {
      * worker->threadId = 0;
      * worker->selfThread = NULL;
      */
-    worker->taskQueue = threadsafe_queue_new(platform_semaphore_new(0));
     worker->runner.callbackEnterFunction = worker_enter_callback;
     worker->runner.callbackExitFunction = worker_callback_return;
     worker->runner.callbackPrepareInvocation = worker_callback_prepare;
@@ -102,6 +117,9 @@ Worker *worker_newSpawning(int spawn) {
     if(spawn){
     	if (pthread_create(&(worker->threadId), NULL, worker_run, (void *)worker) != 0) {
     		perror("pthread_create() error");
+    		threadsafe_queue_free(worker->taskQueue);
+    		platform_semaphore_free(queueSem);
+    		free(worker);
     		return NULL;
     	}
 
