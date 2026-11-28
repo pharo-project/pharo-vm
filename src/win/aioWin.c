@@ -36,6 +36,10 @@ AioFileDescriptor * aioFileDescriptor_new(){
 
 	AioFileDescriptor* last;
 	AioFileDescriptor* aNewFD = malloc(sizeof(AioFileDescriptor));
+	if(aNewFD == NULL){
+		logError("Failed to allocate AioFileDescriptor");
+		return NULL;
+	}
 
 	if(fileDescriptorList == NULL){
 		fileDescriptorList = aNewFD;
@@ -453,12 +457,21 @@ static HANDLE sliceWaitForMultipleObjects(HANDLE* allHandles, int initialIndex, 
 	HANDLE r;
 	HANDLE* handles;
 	struct sliceData* sliceData = malloc(sizeof(struct sliceData));
+	if(sliceData == NULL){
+		logError("Failed to allocate sliceData");
+		return NULL;
+	}
 
 	sliceData->handles = &(allHandles[initialIndex]);
 	sliceData->size = sizeToProcess;
 	sliceData->microSeconds = microSeconds;
 	
 	handles = malloc(sizeof(HANDLE) * sizeToProcess);
+	if(handles == NULL){
+		free(sliceData);
+		logError("Failed to allocate handles slice");
+		return NULL;
+	}
 	for(int i = 0; i < sizeToProcess; i++){
 		handles[i] = sliceData->handles[i];
 	}
@@ -473,7 +486,10 @@ static HANDLE sliceWaitForMultipleObjects(HANDLE* allHandles, int initialIndex, 
 
 	char* msg = formatMessageFromErrorCode(lastError);
 
-	logError("Error CreateThread: %d - %s", lastError,msg);
+	logError("Error CreateThread: %d - %s", lastError, msg ? msg : "unknown error");
+	free(msg);
+	free(handles);
+	free(sliceData);
 
 	return NULL;
 }
@@ -495,7 +511,11 @@ EXPORT(long) aioPoll(long microSeconds){
 
 	//We need an array with all the handles to process
 	long size = aioFileDescriptor_numberOfHandles();
-	allHandles = malloc(sizeof(HANDLE) *size);
+	allHandles = size > 0 ? malloc(sizeof(HANDLE) * size) : NULL;
+	if(size > 0 && allHandles == NULL){
+		logError("Failed to allocate allHandles in aioPoll");
+		return 0;
+	}
 	aioFileDescriptor_fillHandles(allHandles);
 
 	//Let's calculate the number of threads needed.
@@ -520,6 +540,11 @@ EXPORT(long) aioPoll(long microSeconds){
 
 
 	waitingHandles = malloc(sizeof(HANDLE) * (numberOfThreads + 1));
+	if(waitingHandles == NULL){
+		free(allHandles);
+		logError("Failed to allocate waitingHandles in aioPoll");
+		return 0;
+	}
 
 	heartbeat_poll_enter(microSeconds);
 
