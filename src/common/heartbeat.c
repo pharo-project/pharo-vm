@@ -30,6 +30,7 @@
 #endif
 
 #include <sys/types.h>
+#include <time.h>
 
 #include "aio.h"
 
@@ -184,26 +185,42 @@ ioUpdateVMTimezone()
 	updateMicrosecondClock();
 #ifdef HAVE_TM_GMTOFF
 	time_t utctt;
+	struct tm localNow;
 	utctt = (get64(utcMicrosecondClock) - MicrosecondsFrom1901To1970)
 				/ MicrosecondsPerSecond;
-	vmGMTOffset = localtime(&utctt)->tm_gmtoff * MicrosecondsPerSecond;
+	if (localtime_r(&utctt, &localNow) != NULL) {
+		vmGMTOffset = localNow.tm_gmtoff * MicrosecondsPerSecond;
+	}
 #else
 # ifdef HAVE_TIMEZONE
-  extern time_t timezone, altzone;
-  extern int daylight;
-  vmGMTOffset = -1 * (daylight ? altzone : timezone) * MicrosecondsPerSecond;
+	time_t utctt;
+	struct tm localNow;
+	extern long timezone;
+	utctt = (get64(utcMicrosecondClock) - MicrosecondsFrom1901To1970)
+				/ MicrosecondsPerSecond;
+	if (localtime_r(&utctt, &localNow) != NULL) {
+		vmGMTOffset = (((localNow.tm_isdst > 0) ? 3600 : 0) - timezone) * MicrosecondsPerSecond;
+	}
 # endif
 #endif
 
 #ifdef _WIN32
   TIME_ZONE_INFORMATION timeZoneInformation;
-  if(GetTimeZoneInformation(&timeZoneInformation) == TIME_ZONE_ID_INVALID){
+  DWORD tzId = GetTimeZoneInformation(&timeZoneInformation);
+  if(tzId == TIME_ZONE_ID_INVALID){
 	  logError("Unable to get timezone information");
 	  vmGMTOffset = 0;
 	  return;
   }
-  //The Bias is in minutes
-  vmGMTOffset = timeZoneInformation.Bias * 60 * MicrosecondsPerSecond;
+  LONG biasMinutes = timeZoneInformation.Bias;
+  if (tzId == TIME_ZONE_ID_STANDARD) {
+	  biasMinutes += timeZoneInformation.StandardBias;
+  } else if (tzId == TIME_ZONE_ID_DAYLIGHT) {
+	  biasMinutes += timeZoneInformation.DaylightBias;
+  }
+  // GetTimeZoneInformation defines UTC = local time + bias (in minutes),
+  // so negate to obtain local - UTC.
+  vmGMTOffset = -((long long)biasMinutes) * 60 * MicrosecondsPerSecond;
 #endif
 
 }
