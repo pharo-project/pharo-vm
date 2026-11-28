@@ -36,6 +36,8 @@ NewFile_utf8ToWideChar(const char *string, size_t stringLen)
         return NULL;
 
     WCHAR *wstring = calloc(wstringSize + 1, sizeof(WCHAR));
+    if(!wstring)
+        return NULL;
     wstringSize = MultiByteToWideChar(CP_UTF8, 0, string, (int)stringLen, wstring, wstringSize + 1);
     if(wstringSize <= 0)
     {
@@ -50,7 +52,11 @@ static char *
 NewFile_wideCharToUtf8(const WCHAR *wstring)
 {
     int characterCount = WideCharToMultiByte(CP_UTF8, 0, wstring, -1, NULL, 0, NULL, NULL);
+    if(characterCount <= 0)
+        return NULL;
     char *string = calloc(characterCount + 1, 1);
+    if(!string)
+        return NULL;
     WideCharToMultiByte(CP_UTF8, 0, wstring, -1, string, characterCount, NULL, NULL);
 
     return string;
@@ -68,12 +74,13 @@ NewFile_preparePath(const char *path, size_t pathSize)
     // Add the \\?\ prefix to absolute paths
     if(NewFile_isAbsolutePath(path, pathSize))
     {
-        size_t pathLength = strlen(path);
-        char *stringWithPrefix = calloc(4 + pathLength, 1);
+        char *stringWithPrefix = calloc(4 + pathSize, 1);
+        if(!stringWithPrefix)
+            return NULL;
         memcpy(stringWithPrefix, "\\\\?\\", 4);
-        memcpy(stringWithPrefix + 4, path, pathLength);
+        memcpy(stringWithPrefix + 4, path, pathSize);
         
-        WCHAR *wpath = NewFile_utf8ToWideChar(stringWithPrefix, 4 + pathLength);
+        WCHAR *wpath = NewFile_utf8ToWideChar(stringWithPrefix, 4 + pathSize);
         free(stringWithPrefix);
         return wpath;
     }
@@ -89,6 +96,8 @@ NewFile_prepareWildCardPath(const char *path, size_t pathSize)
     size_t suffixLength = strlen(suffix);
 
     char *pathWithWildCard = calloc(pathLength + suffixLength + 1, 1);
+    if(!pathWithWildCard)
+        return NULL;
     memcpy(pathWithWildCard, path, pathLength);
     memcpy(pathWithWildCard + pathLength, suffix, suffixLength);
 
@@ -104,6 +113,8 @@ PHARO_NEWFILE_EXPORT bool
 NewDirectory_create(const char *path, size_t pathSize)
 {
     WCHAR *wpath = NewFile_preparePath(path, pathSize);
+    if(!wpath)
+        return false;
     BOOL result = CreateDirectoryW(wpath, NULL);
     free(wpath);
     return result;
@@ -116,6 +127,8 @@ PHARO_NEWFILE_EXPORT bool
 NewDirectory_removeEmpty(const char *path, size_t pathSize)
 {
     WCHAR *wpath = NewFile_preparePath(path, pathSize);
+    if(!wpath)
+        return false;
     BOOL result = RemoveDirectoryW(wpath);
     free(wpath);
     return result;
@@ -128,6 +141,8 @@ NewDirectory_open(const char *path, size_t pathSize)
         return NULL;
 
     WCHAR *wpath = NewFile_prepareWildCardPath(path, pathSize);
+    if(!wpath)
+        return NULL;
 
     WIN32_FIND_DATAW findData;
     HANDLE findHandle = FindFirstFileW(wpath, &findData);
@@ -138,6 +153,12 @@ NewDirectory_open(const char *path, size_t pathSize)
     }
 
     NewDirectory_t *directory = calloc(1, sizeof(NewDirectory_t));
+    if(!directory)
+    {
+        FindClose(findHandle);
+        free(wpath);
+        return NULL;
+    }
     directory->path = wpath;
     directory->findHandle = findHandle;
     directory->findData = findData;
@@ -265,6 +286,11 @@ NewFile_open(const char *path, size_t pathSize, NewFileOpenMode_t mode, NewFileC
         return NULL;
 
     NewFile_t *newFile = calloc(1, sizeof(NewFile_t));
+    if(!newFile)
+    {
+        CloseHandle(handle);
+        return NULL;
+    }
     newFile->fileHandle = handle;
     return newFile;
 }
