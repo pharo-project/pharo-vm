@@ -396,6 +396,10 @@ aioEnable(sqInt fd, void *clientData, int flags)
 
 	if(descriptor == NULL){
 		descriptor = malloc(sizeof(AioUnixDescriptor));
+		if(descriptor == NULL){
+			logError("aioEnable: failed to allocate AioUnixDescriptor");
+			return;
+		}
 		descriptor->readHandlerFn = NULL;
 		descriptor->writeHandlerFn = NULL;
 		descriptor->next = descriptorList;
