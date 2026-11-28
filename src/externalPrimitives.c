@@ -124,19 +124,11 @@ ioFindExternalFunctionInAccessorDepthInto(char *lookupName, void *moduleHandle,
     if (function && accessorDepthPtr)
     {
         char buf[256];
-        signed char *accessorDepthVarPtr;
-
-#ifdef _WIN32
-        /*
-        * Unsafe version of deprecated strcpy for compatibility
-        * - does not check error code
-        */
-        strcpy_s(buf, 256, lookupName);
-#else
-        strcpy(buf, lookupName);
-#endif
-    	snprintf(buf+strlen(buf), sizeof(buf) - strlen(buf), "AccessorDepth");
-    	accessorDepthVarPtr = (signed char *)getModuleSymbol(moduleHandle, buf);
+        signed char *accessorDepthVarPtr = NULL;
+        int written = snprintf(buf, sizeof(buf), "%sAccessorDepth", lookupName);
+        if (written >= 0 && (size_t)written < sizeof(buf)) {
+            accessorDepthVarPtr = (signed char *)getModuleSymbol(moduleHandle, buf);
+        }
     	/* The Slang machinery assumes accessor depth defaults to -1, which
     	 * means "no accessor depth".  It saves space not outputting -1 depths.
     	 */
