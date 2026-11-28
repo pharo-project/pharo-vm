@@ -145,11 +145,18 @@ PrimitiveWithDepth(primitiveRegisterCallback, 3){
     //This array is freed when the callback is released.
     //If there is an error during the creation of the callback.
     //callback_new() frees it.
-    parameters = malloc(count*sizeof(void*));
+    parameters = count > 0 ? malloc(count * sizeof(void*)) : NULL;
+    if(count > 0 && parameters == NULL){
+        primitiveFailFor(PrimErrNoMemory);
+        return;
+    }
     for (idx = 0; idx < count; idx += 1) {
         parameters[idx] = (getHandler(stObjectat(paramArray, idx + 1)));
     }
-    checkFailed();
+    if(failed()){
+        free(parameters);
+        return;
+    }
 
     callback = callback_new(runner, parameters, count, returnType);
     checkFailed();
@@ -157,8 +164,19 @@ PrimitiveWithDepth(primitiveRegisterCallback, 3){
     if(debugString == nilObject()){
     	callback->userData = NULL;
     }else{
-    	callback->userData = malloc(strlen(readString(debugString)) + 1);
-    	strcpy(callback->userData, readString(debugString));
+    	const char *debugCString = readString(debugString);
+    	if(debugCString == NULL){
+    		callback_release(callback);
+    		primitiveFailFor(PrimErrNoMemory);
+    		return;
+    	}
+    	callback->userData = malloc(strlen(debugCString) + 1);
+    	if(callback->userData == NULL){
+    		callback_release(callback);
+    		primitiveFailFor(PrimErrNoMemory);
+    		return;
+    	}
+    	strcpy(callback->userData, debugCString);
     }
 
     setHandler(receiver, callback->functionAddress);
