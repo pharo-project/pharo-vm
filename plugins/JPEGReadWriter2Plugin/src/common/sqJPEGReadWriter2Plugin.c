@@ -55,6 +55,10 @@ primJPEGWriteImageonByteArrayformqualityprogressiveJPEGerrorMgrWriteScanlines(
 
 	pcinfo->err = jpeg_std_error(&pjerr->pub);
 	pjerr->setjmp_buffer = (jmp_buf *) malloc(sizeof(jmp_buf));
+	if (!pjerr->setjmp_buffer) {
+		*destinationSizePtr = 0;
+		return;
+	}
 	pjerr->pub.error_exit = error_exit;
 
 	if (setjmp(*pjerr->setjmp_buffer)) {
@@ -155,6 +159,9 @@ primJPEGReadImagefromByteArrayonFormdoDitheringerrorMgrReadScanlines(
 	int ok = 1;
 	pcinfo->err = jpeg_std_error(&pjerr->pub);
 	pjerr->setjmp_buffer = (jmp_buf *) malloc(sizeof(jmp_buf));
+	if (!pjerr->setjmp_buffer) {
+		return;
+	}
 	pjerr->pub.error_exit = error_exit;
 
 	if (setjmp(*pjerr->setjmp_buffer)) {
@@ -298,6 +305,9 @@ primJPEGReadHeaderfromByteArraysizeerrorMgrReadHeader(
 
 	pcinfo->err = jpeg_std_error(&pjerr->pub);
 	pjerr->setjmp_buffer = (jmp_buf *) malloc(sizeof(jmp_buf));
+	if (!pjerr->setjmp_buffer) {
+		return;
+	}
 	pjerr->pub.error_exit = error_exit;
 
 	if (setjmp(*pjerr->setjmp_buffer)) {
