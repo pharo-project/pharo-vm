@@ -35,6 +35,11 @@ static void callbackFrontend(ffi_cif *cif, void *ret, void* args[], void* cbPtr)
 Callback *callback_new(Runner* runner, ffi_type** parameters, sqInt count, ffi_type* returnType) {
     Callback *callback = malloc(sizeof(Callback));
     int returnCode;
+    if(callback == NULL){
+        primitiveFailFor(PrimErrNoMemory);
+        free(parameters);
+        return NULL;
+    }
     
     callback->runner = runner;
     callback->parameterTypes = parameters;

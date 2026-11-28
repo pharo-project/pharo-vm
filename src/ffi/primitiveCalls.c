@@ -63,7 +63,11 @@ PrimitiveWithDepth(primitivePrepareParametersForCall, 2){
 	count = stSizeOf(aParameterArray);
 	checkFailed();
 
-	parameters = malloc(count*sizeof(void*));
+	parameters = count > 0 ? malloc(count * sizeof(void*)) : NULL;
+	if(count > 0 && parameters == NULL){
+		primitiveFailFor(PrimErrNoMemory);
+		return;
+	}
 
 	for (idx = 0; idx < count; idx += 1) {
 		anObject = stObjectat(aParameterArray, idx + 1);
