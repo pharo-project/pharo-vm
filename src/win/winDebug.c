@@ -50,8 +50,16 @@ EXPORT(char*) formatMessageFromErrorCode(int errorCode){
 	}
 
 	int requiredSize = WideCharToMultiByte(CP_UTF8, 0, wideBuffer, -1, NULL, 0, NULL, 0);
+	if(requiredSize <= 0){
+		LocalFree(wideBuffer);
+		return NULL;
+	}
 
 	buffer = malloc(requiredSize * sizeof(char));
+	if(buffer == NULL){
+		LocalFree(wideBuffer);
+		return NULL;
+	}
 
 	WideCharToMultiByte(CP_UTF8, 0, wideBuffer, -1, buffer, requiredSize, NULL, 0);
 
@@ -509,8 +517,11 @@ EXPORT(int) vfprintf_impl(FILE * stream, const char * format, va_list arg){
 
 	FILE* errorLog;
 
-	if(errorLog = getErrorLogFile()){
-		vfprintf(errorLog, format, arg);
+	if((errorLog = getErrorLogFile()) != NULL){
+		va_list argCopy;
+		va_copy(argCopy, arg);
+		vfprintf(errorLog, format, argCopy);
+		va_end(argCopy);
 		fflush(errorLog);
 		notifyDebugWindow();
 	}
