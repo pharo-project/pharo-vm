@@ -820,18 +820,14 @@ StackInterpreterPrimitives >> primitiveContextAtPut [
 StackInterpreterPrimitives >> primitiveContextSize [
 	"Special version of primitiveSize for accessing contexts.
 	 Written to be varargs for use from mirror primitives."
-	| rcvr sz hdr fmt totalLength fixedFields |
+	| rcvr sz |
 	<inline: false>
 	rcvr := self stackTop.
-	hdr := objectMemory baseHeader: rcvr.
-	fmt := objectMemory formatOfHeader: hdr.
-	totalLength := objectMemory lengthOf: rcvr format: fmt.
-	fixedFields := objectMemory fixedFieldsOf: rcvr format: fmt length: totalLength.
-	(objectMemory isContextHeader: hdr)
-		ifTrue:
-			[self writeBackHeadFramePointers.
-			sz := self stackPointerForMaybeMarriedContext: rcvr]
-		ifFalse: [sz := totalLength - fixedFields].
+	((objectMemory isNonImmediate: rcvr)
+		and: [objectMemory isContextNonImm: rcvr])
+			ifFalse: [^ self primitiveFailFor: PrimErrBadReceiver].
+	self writeBackHeadFramePointers.
+	sz := self stackPointerForMaybeMarriedContext: rcvr.
 	self pop: argumentCount + 1 thenPush: (objectMemory integerObjectOf: sz)
 ]
 
