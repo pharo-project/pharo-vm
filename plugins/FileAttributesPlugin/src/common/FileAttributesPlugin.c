@@ -731,6 +731,7 @@ primitiveOpendir(void)
 	}
 	faSetStDirOop(faPath, dirName);
 	if (failed()) {
+		free(faPath);
 		return primitiveFailureCode();
 	}
 	status = faOpenDirectory(faPath);

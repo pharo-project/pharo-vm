@@ -730,7 +730,9 @@ FileAttributesPlugin >> primitiveOpendir [
 				inSmalltalk: [self simulatedFaPath].
 	faPath = nil ifTrue: [^interpreterProxy primitiveFailForOSError: self cantAllocateMemory].
 	self faSetStDirOop: faPath _: dirName.
-	interpreterProxy failed ifTrue: [^interpreterProxy primitiveFailureCode].
+	interpreterProxy failed ifTrue: [
+		self free: faPath.
+		^interpreterProxy primitiveFailureCode].
 
 	(self canOpenDirectoryStreamFor: (self faGetStPath: faPath) length: (self faGetStPathLen: faPath)) ifFalse: [
 		self free: faPath.
