@@ -103,6 +103,7 @@ void freeEncoding(void *encoding) { }
 void setEncoding(void **encoding, char *rawName)
 {
   char *name= strdup(rawName);
+  if (!name) return;
   int   len = strlen(name);
   int   i;
   alias *ap= encodings;
@@ -197,6 +198,7 @@ void setNEncoding(void **encoding, char *rawName, int n)
 {
   char *name= malloc((size_t)((n + 1) * sizeof(char)));
   int   i;
+  if (!name) return;
 
   static alias aliases[]=
     {
