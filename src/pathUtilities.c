@@ -25,6 +25,7 @@ vm_path_get_current_working_dir_into(char *target, size_t targetSize)
     GetCurrentDirectoryW(tempBufferSize, tempBuffer);
 
     WideCharToMultiByte(CP_UTF8, 0, tempBuffer, tempBufferSize, target, targetSize, NULL, FALSE);
+	free(tempBuffer);
 	target[targetSize - 1] = 0; // CHECK ME: Is this really needed?
 #else
     if(getcwd(target, targetSize) == NULL) {
@@ -177,13 +178,23 @@ vm_path_find_files_with_extension_in_folder(const char *searchPath, const char *
     HANDLE findHandle;
 
     WCHAR *searchPathW = vm_string_convert_utf8_to_utf16(searchPath);
+    if(!searchPathW)
+    {
+        return 0;
+    }
     WCHAR *searchPathPattern = (WCHAR*)calloc(FILENAME_MAX, 2);
+    if(!searchPathPattern)
+    {
+        free(searchPathW);
+        return 0;
+    }
     lstrcpyW(searchPathPattern, searchPathW);
     lstrcatW(searchPathPattern, L"\\*.image");
 
     findHandle = FindFirstFileW(searchPathPattern, &findFileData);
     if(findHandle == INVALID_HANDLE_VALUE)
     {
+        free(searchPathPattern);
         free(searchPathW);
         return 0;
     }
@@ -192,6 +203,13 @@ vm_path_find_files_with_extension_in_folder(const char *searchPath, const char *
     int result = 0;
 
     WCHAR *pathConversionBuffer = (WCHAR*)calloc(FILENAME_MAX, 2);
+    if(!pathConversionBuffer)
+    {
+        FindClose(findHandle);
+        free(searchPathPattern);
+        free(searchPathW);
+        return 0;
+    }
 
     do
     {
