@@ -1911,6 +1911,14 @@ void sqResolverGetAddressInfoHostSizeServiceSizeFlagsFamilyTypeProtocol(char *ho
 	{
 	  struct sockaddr_un *saun= calloc(1, sizeof(struct sockaddr_un));
 	  localInfo= (struct addrinfo *)calloc(1, sizeof(struct addrinfo));
+	  if (!saun || !localInfo)
+	    {
+	      free(saun);
+	      free(localInfo);
+	      localInfo= 0;
+	      interpreterProxy->primitiveFailFor(PrimErrNoMemory);
+	      return;
+	    }
 	  localInfo->ai_family= AF_UNIX;
 	  localInfo->ai_socktype= SOCK_STREAM;
 	  localInfo->ai_addrlen= sizeof(struct sockaddr_un);
