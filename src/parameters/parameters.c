@@ -437,8 +437,10 @@ vm_printUsageTo(FILE *out)
 "  --help                               Print this help message, then exit\n"
 #if ALWAYS_INTERACTIVE
 "  --headless                           Run in headless (no window) mode (default: false)\n"
+"  --interactive                        Run in interactive (GUI window) mode (default: true)\n"
 #else
 "  --headless                           Run in headless (no window) mode (default: true)\n"
+"  --interactive                        Run in interactive (GUI window) mode (default: false)\n"
 #endif
 #ifdef PHARO_VM_IN_WORKER_THREAD
 "  --worker                             Run in worker thread (default: false)\n"
