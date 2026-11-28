@@ -138,11 +138,13 @@ vm_main_with_parameters(VMParameters *parameters)
 	error = vm_path_get_current_working_dir_into(workingDirectoryBuffer, FILENAME_MAX+1);
 	if(error)
 	{
+		free(workingDirectoryBuffer);
 		logError("Failed to obtain the current working directory: %s\n", vm_error_code_to_string(error));
 		return 1;
 	}
 
 	logDebug("Working Directory %s", workingDirectoryBuffer);
+	free(workingDirectoryBuffer);
 
 	LOG_SIZEOF(int);
 	LOG_SIZEOF(long);
@@ -202,8 +204,14 @@ vm_main(int argc, const char** argv, const char** env)
 		}
 
 		parameters.imageFileName = strdup(fileDialog.selectedFileName);
-		parameters.isDefaultImage = false;
 		vm_file_dialog_destroy(&fileDialog);
+		if(!parameters.imageFileName)
+		{
+			logError("Out of memory duplicating selected image path.\n");
+			vm_parameters_destroy(&parameters);
+			return 1;
+		}
+		parameters.isDefaultImage = false;
 	}
 	int exitCode = vm_main_with_parameters(&parameters);
 	vm_parameters_destroy(&parameters);
