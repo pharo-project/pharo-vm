@@ -6405,7 +6405,7 @@ StackInterpreter >> followForwardingPointersInStackZone: theBecomeEffectsFlags [
 	<var: #theIPPtr type: #usqInt>
 	<var: #callerFP type: #'char *'>
 	<var: #thePage type: #'StackPage *'>
-	| theIPPtr |
+	| theIPPtr oldMethod theIP |
 	stackPage = 0 ifTrue: [ "the system must be snapshotting; nothing to do..."
 		self assert: stackPages mostRecentlyUsedPage isFree.
 		self cCode: [  ] inSmalltalk: [ stackPages allPagesFree ].
@@ -6415,9 +6415,16 @@ StackInterpreter >> followForwardingPointersInStackZone: theBecomeEffectsFlags [
 
 	(theBecomeEffectsFlags anyMask: BecameCompiledMethodFlag) ifTrue: [
 		(objectMemory isForwarded: method) ifTrue: [
-			theIPPtr := (self oopForPointer: instructionPointer) - method.
+			oldMethod := method.
 			method := objectMemory followForwarded: method.
-			instructionPointer := self pointerForOop: method + theIPPtr ].
+			"instructionPointer points into method only while the interpreter runs it.
+			 When it runs a primitive for machine code, it is the machine code return pc."
+			theIP := self oopForPointer: instructionPointer.
+			(theIP >= oldMethod and: [
+				 theIP - oldMethod < ((objectMemory addressAfter: method) - method) ])
+				ifTrue: [
+					instructionPointer := self pointerForOop:
+						                      method + (theIP - oldMethod) ] ].
 		(objectMemory isOopForwarded: newMethod) ifTrue: [
 			newMethod := objectMemory followForwarded: newMethod ] ].
 
