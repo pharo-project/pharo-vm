@@ -503,6 +503,8 @@ StackInterpreter class >> declareCVarsIn: aCCodeGenerator [
 		addHeaderFile: '"dispdbg.h"';
 		addHeaderFile: '"vmMemoryMap.h"';
 		addHeaderFile: '"vmRememberedSet.h"';
+		addHeaderFile: '"environment.h"';
+
 		"This cannot be properly expressed in slang.
 If ffi is put as a separate header, slang will sort the header and put it outside the #ifdef"
 		addHeaderFile: '#if FEATURE_FFI

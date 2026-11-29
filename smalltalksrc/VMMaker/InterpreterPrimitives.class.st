@@ -1765,6 +1765,50 @@ InterpreterPrimitives >> primitiveGetAttribute [
 	self pop: 2 thenPush: s.
 ]
 
+{ #category : 'other primitives' }
+InterpreterPrimitives >> primitiveGetEnvironmentAsByteArray [
+	"Access to the environment.
+	It gets a ByteArray with the string encoded.
+	The encoding should be UTF8 for Windows (check vmGetEnv() implementation for Windows) and the OS encoding for Unixes (Usually all unixes use UTF8).
+	The primitive returns a ByteArray with the value encoded in the same way as the parameter or nil if there is not enviornment entry for this key.
+	If the value is the empty string a ByteArray with the encoded empty string is returned. 
+	"
+
+	| result argumentOop len resultOop |
+	<export: true>
+	argumentOop := self stackTop.
+	argumentOop = objectMemory nilObject ifTrue: [ self primitiveFailFor: PrimErrBadArgument. ^ self].
+	(objectMemory isBytes: argumentOop) ifFalse: [ self primitiveFailFor: PrimErrBadArgument. ^ self].
+
+	"The vmGetEnv() function returns -1 for Error, NULL for non existing entry, and a null-terminated byte string for the value."
+	result := self vmGetEnv: (objectMemory firstIndexableField: argumentOop) _: (objectMemory lengthOf: argumentOop).	
+
+	result < 0 ifTrue: [ 
+		objectMemory primitiveFailFor: PrimErrNoCMemory. ^ self ].
+
+	result ifNotNil: [ 
+		len := self strlen: result.
+
+		resultOop := objectMemory
+					allocateSlots: (objectMemory numSlotsForBytes: len)
+					format: (objectMemory byteFormatForNumBytes: len)
+					classIndex: ClassByteArrayCompactIndex.
+					
+		resultOop ifNil: [ 
+			self free: result.
+			objectMemory primitiveFailFor: PrimErrNoMemory. ^ self ].		
+			
+		self strncpy: (self cCoerceSimple: (objectMemory firstIndexableField: resultOop) to: #'char *')
+				_: result
+				_: len.
+				
+		self free: result.
+	].
+
+	"If the result from the C function is NULL, then we have to return nilObject as the entry does not exist"
+	self pop: 2 thenPush: (result ifNil: [objectMemory nilObject] ifNotNil: [resultOop])
+]
+
 { #category : 'object access primitives' }
 InterpreterPrimitives >> primitiveGetImmutability [
 	<option: #IMMUTABILITY>
