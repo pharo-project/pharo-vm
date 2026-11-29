@@ -386,6 +386,7 @@ FileAttributesPlugin >> initialiseModule [
 
 	sCOFfn := interpreterProxy ioLoadFunction: 'secCanOpenFileOfSizeWritable' From: 'SecurityPlugin'.
 	sCLPfn := interpreterProxy ioLoadFunction: 'secCanListPathOfSize' From: 'SecurityPlugin'.
+	self faInitialiseModule.
 	^true
 ]
 

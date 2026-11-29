@@ -352,6 +352,7 @@ getModuleName(void)
 EXPORT(sqInt)
 initialiseModule(void)
 {
+	faInitialiseModule();
 	return 1;
 }
 
