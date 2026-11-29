@@ -9556,6 +9556,7 @@ StackInterpreter >> markAndTraceStackPages: fullGCFlag [
 	"On a full GC only eagerly trace pages referenced from
 	 the base of the active page, i.e. on the active stack."
 	stackPage = 0 ifTrue: [ ^ nil ].
+	self markStackPagesWithPermanentContextsAsReached.
 	thePage := stackPage.
 	[
 	self markAndTraceStackPage: thePage.
@@ -9567,6 +9568,24 @@ StackInterpreter >> markAndTraceStackPages: fullGCFlag [
 			           (self frameOfMarriedContext: context).
 		self assert: thePage isFree not ].
 	thePage trace < StackPageTraced ] whileTrue
+]
+
+{ #category : 'object memory support' }
+StackInterpreter >> markStackPagesWithPermanentContextsAsReached [
+	"A full GC reaches a stack page when it marks a context married to one of its frames
+	 (setTraceFlagOnContextsFramesPageIfNeeded:), but it does not mark perm objects. Contexts
+	 should not be in perm space, but images made by older versions of primitive 93 have some,
+	 and their processes marry them again when they resume. Perm objects are never collected,
+	 so keep the pages of their frames too."
+	<inline: false>
+	self usedStackPagesDo: [ :thePage |
+		| theFP |
+		theFP := thePage headFP.
+		[ theFP ~= 0 and: [ thePage trace = StackPageUnreached ] ] whileTrue: [
+			((self frameHasContext: theFP) and: [
+				 objectMemory isPermanent: (self frameContext: theFP) ]) ifTrue: [
+				thePage trace: StackPageReachedButUntraced ].
+			theFP := self frameCallerFP: theFP ] ]
 ]
 
 { #category : 'object memory support' }
