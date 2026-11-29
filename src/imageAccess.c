@@ -57,7 +57,11 @@ sqImageFile basicImageFileOpen(const char* fileName, char *mode){
 
 	wideFileName = vm_string_convert_utf8_to_utf16(fileName);
 	wideMode = vm_string_convert_utf8_to_utf16(mode);
-
+	if(!wideFileName || !wideMode){
+		free(wideFileName);
+		free(wideMode);
+		return NULL;
+	}
 
 	f = _wfopen(wideFileName, wideMode);
 
@@ -183,6 +187,9 @@ int basicImageFileExists(const char* aPath){
 
 	struct _stat st;
 	WCHAR * wideFileName = vm_string_convert_utf8_to_utf16(aPath);
+	if(!wideFileName){
+		return 0;
+	}
 
 	int result = _wstat(wideFileName, &st) == 0;
 
