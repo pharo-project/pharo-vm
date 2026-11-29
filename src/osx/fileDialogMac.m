@@ -14,6 +14,9 @@ vm_file_dialog_is_nop(void)
 VMErrorCode
 vm_file_dialog_run_modal_open(VMFileDialog *dialog)
 {
+    if(!dialog)
+        return VM_ERROR_NULL_POINTER;
+
     NSString *allowedExtension = nil;
     if(dialog->filterExtension && dialog->filterExtension[0] == '.')
     {
@@ -43,8 +46,13 @@ vm_file_dialog_run_modal_open(VMFileDialog *dialog)
         {
             if([url isFileURL])
             {
+                const char *utf8Path = [url.path UTF8String];
+                if(!utf8Path)
+                    return VM_ERROR;
+                dialog->selectedFileName = strdup(utf8Path);
+                if(!dialog->selectedFileName)
+                    return VM_ERROR_OUT_OF_MEMORY;
                 dialog->succeeded = true;
-                dialog->selectedFileName = strdup([url.path UTF8String]);
                 break;
             }
         }
