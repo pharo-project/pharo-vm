@@ -32,7 +32,12 @@ EXPORT(void) fillParametersFromPList(VMParameters* parameters){
 	CFArrayRef		argumentsRef;
 
 
+	if(parameters == NULL)
+		return;
+
 	mainBundle = CFBundleGetMainBundle();
+	if(mainBundle == NULL)
+		return;
 
 	CFStringGetCString((CFStringRef)[[NSBundle mainBundle] bundlePath], mainBundlePath, FILENAME_MAX + 1, kCFStringEncodingUTF8);
 
@@ -45,34 +50,42 @@ EXPORT(void) fillParametersFromPList(VMParameters* parameters){
 
 	imageFileName = CFBundleGetValueForInfoDictionaryKey(mainBundle, CFSTR("PharoImageFile"));
 
-	if(imageFileName != NULL){
-		CFStringGetCString(imageFileName, fileNameBuffer, FILENAME_MAX + 1, kCFStringEncodingUTF8);
-		parameters->imageFileName = strdup(fileNameBuffer);
-		parameters->isDefaultImage = false;
-		parameters->isInteractiveSession = true;
-		parameters->defaultImageFound = true;
-
-		//Check if the path passed exists, if not exists try with a location inside the main bundle.
-
-		if(fileExists(parameters->imageFileName)){
+	if(imageFileName != NULL && CFStringGetCString(imageFileName, fileNameBuffer, FILENAME_MAX + 1, kCFStringEncodingUTF8)){
+		char *duplicatedImageFileName = strdup(fileNameBuffer);
+		if(duplicatedImageFileName != NULL){
+			parameters->imageFileName = duplicatedImageFileName;
+			parameters->isDefaultImage = false;
+			parameters->isInteractiveSession = true;
 			parameters->defaultImageFound = true;
-		}else{
-			snprintf(fileNameBuffer, FILENAME_MAX + 1, "%s/Contents/Resources/%s", mainBundlePath, parameters->imageFileName);
-			if(fileExists(fileNameBuffer)){
-				free(parameters->imageFileName);
-				parameters->imageFileName = strdup(fileNameBuffer);
-				parameters->defaultImageFound = true;				
+
+			//Check if the path passed exists, if not exists try with a location inside the main bundle.
+
+			if(fileExists(parameters->imageFileName)){
+				parameters->defaultImageFound = true;
 			}else{
-				snprintf(fileNameBuffer, FILENAME_MAX + 1, "%s/Contents/MacOS/Resources/%s", mainBundlePath, parameters->imageFileName);
+				snprintf(fileNameBuffer, FILENAME_MAX + 1, "%s/Contents/Resources/%s", mainBundlePath, parameters->imageFileName);
 				if(fileExists(fileNameBuffer)){
-					free(parameters->imageFileName);
-					parameters->imageFileName = strdup(fileNameBuffer);
-					parameters->defaultImageFound = true;				
+					char *resolvedPath = strdup(fileNameBuffer);
+					if(resolvedPath != NULL){
+						free(parameters->imageFileName);
+						parameters->imageFileName = resolvedPath;
+						parameters->defaultImageFound = true;
+					}
+				}else{
+					snprintf(fileNameBuffer, FILENAME_MAX + 1, "%s/Contents/MacOS/Resources/%s", mainBundlePath, parameters->imageFileName);
+					if(fileExists(fileNameBuffer)){
+						char *resolvedPath = strdup(fileNameBuffer);
+						if(resolvedPath != NULL){
+							free(parameters->imageFileName);
+							parameters->imageFileName = resolvedPath;
+							parameters->defaultImageFound = true;
+						}
+					}
 				}
 			}
+
+			logDebug("Using Image File from PList: %s", parameters->imageFileName);
 		}
-		
-		logDebug("Using Image File from PList: %s", parameters->imageFileName); 
 	}
 
 	headlessRef = CFBundleGetValueForInfoDictionaryKey(mainBundle, CFSTR("PharoHeadless"));	
@@ -120,9 +133,12 @@ EXPORT(void) fillParametersFromPList(VMParameters* parameters){
 
 			if(value != NULL){
 				char* valueString = calloc(1, 255+1);
-				
-				CFStringGetCString(value, valueString, 255 + 1, kCFStringEncodingUTF8);
-				vm_parameter_vector_insert_from(&parameters->imageParameters, 1, (const char**) &valueString);
+				if(valueString != NULL){
+					CFStringGetCString(value, valueString, 255 + 1, kCFStringEncodingUTF8);
+					if(vm_parameter_vector_insert_from(&parameters->imageParameters, 1, (const char**) &valueString) != VM_SUCCESS){
+						free(valueString);
+					}
+				}
 			}
 			
 		}
