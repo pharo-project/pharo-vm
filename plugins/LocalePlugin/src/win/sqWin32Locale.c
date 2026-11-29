@@ -37,7 +37,9 @@ void	sqLocGetCountryInto(char * str) {
 	char currString[6];
 	int length;
 	length = GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_SISO3166CTRYNAME,currString, 6);
-	strncpy(str, currString, length-1);
+	if (length > 1) {
+		strncpy(str, currString, length - 1);
+	}
 
 }
 
@@ -50,7 +52,9 @@ void	sqLocGetLanguageInto(char * str) {
 	char currString[6];
 	int length;
 	length = GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_SISO639LANGNAME,currString, 6);
-	strncpy(str, currString, length-1);
+	if (length > 1) {
+		strncpy(str, currString, length - 1);
+	}
 }
 
 /***************** Currency ********************/
@@ -59,7 +63,7 @@ void	sqLocGetLanguageInto(char * str) {
  *currency amount */
 sqInt	sqLocCurrencyNotation(void) {
 	DWORD icurrency;
-	if (GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_ICURRENCY | LOCALE_RETURN_NUMBER,(char *)&icurrency, sizeof(icurrency)/sizeof(TCHAR)) != 0){
+	if (GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_ICURRENCY | LOCALE_RETURN_NUMBER,(char *)&icurrency, sizeof(icurrency)) != 0){
 		return((icurrency % 2) == 0);
 	}
 	return 0;
@@ -68,7 +72,8 @@ sqInt	sqLocCurrencyNotation(void) {
 /* return the length in chars of the curency symbol string */
 sqInt	sqLocCurrencySymbolSize(void) {
 	char currString[6];
-	return GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_SCURRENCY,currString, 6)-1;
+	int length = GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_SCURRENCY,currString, 6);
+	return (length > 0) ? (length - 1) : 0;
 }
 
 /* write the currency symbol into the string ptr */
@@ -76,9 +81,9 @@ void	sqLocGetCurrencySymbolInto(char * str) {
 	char currString[6];
 	int length;
 	length = GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_SCURRENCY,currString, 6);
-	strncpy(str, currString, length-1);
-
-
+	if (length > 1) {
+		strncpy(str, currString, length - 1);
+	}
 }
 
 
@@ -99,16 +104,17 @@ sqInt	sqLocMeasurementMetric(void) {
  * Usually this is . or ,  as in 1,000,000 */
 void	sqLocGetDigitGroupingSymbolInto(char * str) {
 	char groupString[4];
-	GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_STHOUSAND,groupString, 4);
-	strncpy(str, groupString, 1);
-
+	if (GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_STHOUSAND,groupString, 4) > 1) {
+		strncpy(str, groupString, 1);
+	}
 }
 /* write the 1 char used for decimal separation into string ptr.
  * Usually this is . or , */
 void	sqLocGetDecimalSymbolInto(char * str) {
 	char deciString[4];
-	GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_SDECIMAL, deciString, 4);
-	strncpy(str, deciString, 1);
+	if (GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_SDECIMAL, deciString, 4) > 1) {
+		strncpy(str, deciString, 1);
+	}
 }
 
 
@@ -142,7 +148,8 @@ sqInt	sqLocDaylightSavings(void) {
 static char longDateFormat[] = "dddd dd mmmm yy";
 /* return the size in chars of the long date format string */
 sqInt	sqLocLongDateFormatSize(void) {
-	return GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_SLONGDATE, NULL, 0)-1;
+	int length = GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_SLONGDATE, NULL, 0);
+	return (length > 0) ? (length - 1) : 0;
 }
 
 /*Write the string describing the long date formatting into string ptr.
@@ -156,13 +163,16 @@ void	sqLocGetLongDateFormatInto(char * str) {
 	char dateString[80];
 	int length;
 	length = GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_SLONGDATE, dateString, 80);
-	strncpy(str, dateString, length-1);
+	if (length > 1) {
+		strncpy(str, dateString, length - 1);
+	}
 }
 
 static char shortDateFormat[] = "dd/mm/yy";
 /* return the size in chars of the short date format string */
 sqInt	sqLocShortDateFormatSize(void) {
-	return GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_SSHORTDATE, NULL, 0)-1;
+	int length = GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_SSHORTDATE, NULL, 0);
+	return (length > 0) ? (length - 1) : 0;
 }
 
 /*Write the string describing the short date formatting into string ptr.
@@ -175,13 +185,16 @@ void	sqLocGetShortDateFormatInto(char * str) {
 	char dateString[80];
 	int length;
 	length = GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_SSHORTDATE, dateString, 80);
-	strncpy(str, dateString, length-1);
+	if (length > 1) {
+		strncpy(str, dateString, length - 1);
+	}
 }
 
 static char timeFormat[] = "h:m:s";
 /* return the size in chars of the time format string */
 sqInt	sqLocTimeFormatSize(void) {
-	return GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_STIMEFORMAT, NULL, 0)-1;
+	int length = GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_STIMEFORMAT, NULL, 0);
+	return (length > 0) ? (length - 1) : 0;
 }
 
 /* write the string describing the time formatting into string ptr.
@@ -192,5 +205,7 @@ void	sqLocGetTimeFormatInto(char * str) {
 	char timeString[80];
 	int length;
 	length = GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_STIMEFORMAT, timeString, 80);
-	strncpy(str, timeString, length-1);
+	if (length > 1) {
+		strncpy(str, timeString, length - 1);
+	}
 }
