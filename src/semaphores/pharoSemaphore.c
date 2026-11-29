@@ -27,6 +27,9 @@ void pharo_semaphore_free(Semaphore *semaphore){
 
 Semaphore *pharo_semaphore_new(sqInt semaphore_index) {
 	Semaphore *semaphore = (Semaphore *) malloc(sizeof(Semaphore));
+	if(semaphore == NULL) {
+		return NULL;
+	}
 	semaphore->handle = (void *)semaphore_index;
 	semaphore->wait = pharo_semaphore_wait;
 	semaphore->signal = pharo_semaphore_signal;
