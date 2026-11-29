@@ -4098,7 +4098,6 @@ CCodeGenerator >> nodeToCast: exprNode to: cType [
 		setSelector: #cCoerceSimple:to:
 		receiver: (TVariableNode new setName: 'self')
 		arguments: { exprNode. TConstantNode value: cType }
-		isBuiltInOp: true
 ]
 
 { #category : 'utilities' }
