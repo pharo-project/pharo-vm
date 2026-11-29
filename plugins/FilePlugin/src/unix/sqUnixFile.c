@@ -201,6 +201,8 @@ sqInt dir_Lookup(char *pathString, sqInt pathStringLength, sqInt index,
   *posixPermissions = 0;
   *isSymlink        = false;
 
+  if (pathStringLength < 0)
+    return BAD_PATH;
   if (pathStringLength == 0)
     strcpy(unixPath, ".");
   else if (!sq2uxPath(pathString, pathStringLength, unixPath, MAXPATHLEN, 1))
@@ -320,13 +322,15 @@ sqInt dir_EntryLookup(char *pathString, sqInt pathStringLength, char* nameString
   *posixPermissions = 0;
   *isSymlink        = false;
 
+  if (pathStringLength < 0)
+    return BAD_PATH;
   if (pathStringLength == 0)
     strcpy(unixPath, ".");
   else if (!sq2uxPath(pathString, pathStringLength, unixPath, MAXPATHLEN, 1))
     return BAD_PATH;
 
   char terminatedName[MAXPATHLEN+1];
-  if(nameStringLength > MAXPATHLEN)
+  if(nameStringLength < 0 || nameStringLength > MAXPATHLEN)
     return BAD_PATH;
   strncpy(terminatedName, nameString, nameStringLength);
   terminatedName[nameStringLength]= '\0';
