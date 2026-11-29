@@ -8459,6 +8459,12 @@ SpurMemoryManager >> isValidToMoveToPermSpace: objOop [
 	(self isPinned: objOop) 
 		ifTrue: [ ^ false ].	
 	
+	"A context can be married to a stack frame. A full GC keeps a stack page only if it marks a
+	 context married to one of its frames, and it does not mark perm objects: the page would be
+	 freed and the context left dead."
+	(self isContextNonImm: objOop)
+		ifTrue: [ ^ false ].
+
 	fmt := self formatOf: objOop. 
 	
 	^ ((self isWeakFormat: fmt) or: [ self isEphemeronFormat: fmt ]) not
