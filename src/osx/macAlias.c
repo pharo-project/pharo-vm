@@ -34,9 +34,12 @@ resolveMacAlias(char *dst, char *src, sqInt max_length)
   FSRef	  fileRef;	/* No need to dispose of this. */
   FSRef	 *frp= &fileRef;
 
+  if (max_length <= 0)
+    return 0;
+
   return (noErr == FSPathMakeRef((UInt8 *)src, frp, &isFolder))			/* POSIX path -> OS X FSRef */
     &&   (noErr == FSResolveAliasFileWithMountFlags(frp, true,			/* resolve */
 						    &isFolder, &wasAlias,
 						    kResolveAliasFileNoUI))
-    &&   (noErr == FSRefMakePath(frp, (UInt8 *)dst, PATH_MAX));			/* resolved FSRef -> POSIX path */
+    &&   (noErr == FSRefMakePath(frp, (UInt8 *)dst, (UInt32)max_length));	/* resolved FSRef -> POSIX path */
 }
