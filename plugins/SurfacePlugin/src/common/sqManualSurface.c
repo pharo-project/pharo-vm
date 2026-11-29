@@ -123,8 +123,8 @@ int createManualSurface(int width, int height, int rowPitch, int depth, int isMS
 	
 	if (width < 0) return -1;
 	if (height < 0) return -1;
-	if (rowPitch < (width*depth)/8) return -1;
 	if (depth < 1 || depth > 32) return -1;
+	if (rowPitch < 0 || (int64_t)rowPitch < ((int64_t)width * depth) / 8) return -1;
 	
 	newSurface = (ManualSurface*)malloc(sizeof(ManualSurface));
 	if (!newSurface) return -1;
@@ -162,6 +162,6 @@ int setManualSurfacePointer(int surfaceID, void* ptr) {
 	if (surface->isLocked) return FALSE; /* can't set pointer while surface is locked */
 	surface->ptr = ptr;
 
-	logTrace("Set Surface: %lx Pointer: %" PRIxSQPTR "\n", surfaceID, (sqIntptr_t)ptr);
+	logTrace("Set Surface: %x Pointer: %" PRIxSQPTR "\n", (unsigned int)surfaceID, (sqIntptr_t)ptr);
 	return TRUE;
 }
