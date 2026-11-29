@@ -1224,7 +1224,10 @@ CogObjectRepresentationForSpur >> genPrimitiveAsCharacter [
 	<var: 'jumpNotInt' type: #'AbstractInstruction *'>
 	<var: 'jumpOutOfRange' type: #'AbstractInstruction *'>
 	cogit methodNumArgs = 0
-		ifTrue: [reg := ReceiverResultReg]
+		ifTrue:
+			[cogit mclassIsSmallInteger ifFalse:
+				[^UnimplementedPrimitive].
+			 reg := ReceiverResultReg]
 		ifFalse:
 			[cogit methodNumArgs > 1 ifTrue:
 				[^UnimplementedPrimitive].
