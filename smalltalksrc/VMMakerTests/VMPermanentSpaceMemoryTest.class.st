@@ -921,6 +921,42 @@ VMPermanentSpaceMemoryTest >> testMovingAllOldObjectsKeepsTheFrameOfASuspendedCo
 ]
 
 { #category : 'test - moving' }
+VMPermanentSpaceMemoryTest >> testFullGCKeepsTheFrameOfAPermanentContext [
+	"Older versions of primitive 93 moved contexts to perm space, and images made with them still
+	 have some. A process that resumes marries its perm context to a frame again. The full GC does
+	 not mark perm objects, so it must keep the page of that frame anyway."
+
+	| method context permanentContext |
+	self setContextClassIntoClassTable.
+	memory moveToPermSpace: (memory classAtIndex: ClassMethodContextCompactIndex).
+	method := memory moveToPermSpace: methodBuilder newMethod buildMethod.
+	context := self
+		           newSmallContextReceiver: memory nilObject
+		           method: method
+		           arguments: #(  )
+		           temporaries: #(  )
+		           ip: 10.
+	permanentContext := self
+		                    newPermanentSpaceObjectWithSlots: (memory numSlotsOf: context)
+		                    format: memory indexablePointersFormat
+		                    classIndex: ClassMethodContextCompactIndex.
+	0 to: ReceiverIndex do: [ :i |
+		memory storePointer: i ofObject: permanentContext withValue: (memory fetchPointer: i ofObject: context) ].
+
+	interpreter stackPages markStackPageMostRecentlyUsed: (interpreter makeBaseFrameFor: permanentContext).
+	interpreter marryContextInNewStackPageAndInitializeInterpreterRegisters: (self
+			 newSmallContextReceiver: memory nilObject
+			 method: method
+			 arguments: #(  )
+			 temporaries: #(  )
+			 ip: 10).
+
+	memory fullGC.
+
+	self assert: (interpreter isStillMarriedContext: permanentContext)
+]
+
+{ #category : 'test - moving' }
 VMPermanentSpaceMemoryTest >> testMovingAnObjectReferencingAYoungOnePutsInRememberedSet [
 
 	| permanentObject youngObject rootObject|
