@@ -5,6 +5,8 @@ void fillBasicType(sqInt aOop){
 	int typeCode;
 
 	typeCode = fetchIntegerofObject(2, aOop);
+	if(failed())
+		return;
 	
 	/* 
 			"Platform independent types"
@@ -107,6 +109,7 @@ void fillBasicType(sqInt aOop){
 
 		default:
 			primitiveFailFor(1);
+			return;
 	}
 	
 	setHandler(aOop, address);
