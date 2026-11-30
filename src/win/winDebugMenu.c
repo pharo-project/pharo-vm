@@ -8,7 +8,6 @@ LRESULT CALLBACK Pharo_WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
 EXPORT(int) enableDebugWindowMenu(HWND window){
 
 	LONG_PTR originalHandler;
-	char* errorMessage;
 
 	/*
 	 * First check if the window userdata is not used.
@@ -19,12 +18,6 @@ EXPORT(int) enableDebugWindowMenu(HWND window){
 	if(originalHandler != 0){
 		return FALSE;
 	}
-
-	/**
-	 * Store the original WndProc in the user data, so the new WndProc can delegate to it.
-	 */
-	originalHandler = GetWindowLongPtrW(window, GWLP_WNDPROC);
-	SetWindowLongPtrW(window, GWLP_USERDATA, originalHandler);
 
 	/*
 	 * Copy the Menu so it can be updated with the new option
@@ -48,7 +41,14 @@ EXPORT(int) enableDebugWindowMenu(HWND window){
         }
     }
 
+	/**
+	 * Store the original WndProc in the user data, so the new WndProc can delegate to it.
+	 */
+	originalHandler = GetWindowLongPtrW(window, GWLP_WNDPROC);
+	SetWindowLongPtrW(window, GWLP_USERDATA, originalHandler);
+
 	if(SetWindowLongPtrW(window, GWLP_WNDPROC, (LONG_PTR) Pharo_WindowProc) == 0){
+		SetWindowLongPtrW(window, GWLP_USERDATA, 0);
 		logErrorFromGetLastError("Error enabling debug menu");
 		return FALSE;
 	}
