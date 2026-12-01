@@ -116,5 +116,9 @@ void fillBasicType(sqInt aOop){
 }
 
 int getTypeByteSize(void* aType){
+	if(!aType){
+		primitiveFail();
+		return 0;
+	}
 	return ((ffi_type*) aType)->size;
 }
