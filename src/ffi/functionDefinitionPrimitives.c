@@ -108,7 +108,11 @@ PrimitiveWithDepth(primitiveDefineFunction, 2){
     checkFailed();
 
 	setHandler(receiver, handler);
-	checkFailed();
+	if(failed()){
+		free(parameters);
+		free(handler);
+		return;
+	}
 #endif
 	primitiveEnd();
 }
@@ -174,7 +178,11 @@ PrimitiveWithDepth(primitiveDefineVariadicFunction, 2){
     checkFailed();
 
 	setHandler(receiver, handler);
-	checkFailed();
+	if(failed()){
+		free(parameters);
+		free(handler);
+		return;
+	}
 #endif
 	primitiveEnd();
 }
