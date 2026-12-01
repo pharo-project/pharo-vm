@@ -26,6 +26,12 @@ void error(char *msg)
     longjmp(errorJmp, 1);
 }
 
+EXPORT(void) logAssert(const char *fileName, const char *functionName, int line, char *msg)
+{
+    fprintf(stderr, "logAssert failed at %s:%d (%s): %s\n", fileName, line, functionName, msg);
+    exit(1);
+}
+
 static int syncCountA = 0;
 static int syncCountB = 0;
 static int asyncCountA = 0;
