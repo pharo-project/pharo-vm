@@ -94,6 +94,9 @@ CoInterpreterPrimitives >> primitiveContextXray [
 	| context pc flags theFP theMethod |
 	<var: #theFP type: #'char *'>
 	context := self stackTop.
+	((objectMemory isNonImmediate: context)
+	 and: [objectMemory isContextNonImm: context])
+		ifFalse: [^self primitiveFailFor: PrimErrBadReceiver].
 	pc := objectMemory fetchPointer: InstructionPointerIndex ofObject: context.
 	(self isMarriedOrWidowedContext: context)
 		ifTrue:

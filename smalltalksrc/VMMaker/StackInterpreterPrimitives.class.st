@@ -847,6 +847,9 @@ StackInterpreterPrimitives >> primitiveContextXray [
 	 Bit 4 = method is currently compiled to machine code"
 	| context flags |
 	context := self stackTop.
+	((objectMemory isNonImmediate: context)
+	 and: [objectMemory isContextNonImm: context])
+		ifFalse: [^self primitiveFailFor: PrimErrBadReceiver].
 	(self isMarriedOrWidowedContext: context)
 		ifTrue:
 			[(self checkIsStillMarriedContext: context currentFP: framePointer)
