@@ -8162,6 +8162,24 @@ SpurMemoryManager >> isPermSpaceRememberedSetSaneMember: objOop withNewSpaceRefs
 	^ true.
 ]
 
+{ #category : 'store check' }
+SpurMemoryManager >> isPermStoreCheckNeededFor: valueObj [
+	"Answer whether storing valueObj into a perm object that is not remembered yet requires
+	 remembering it: valueObj is a heap object outside perm space, other than the fixed known objects."
+
+	<inline: true>
+	(self isImmediate: valueObj)
+		ifTrue: [ ^ false ].
+
+	(self getMemoryMap isPermanentObject: valueObj) 
+		ifTrue: [ ^ false ].
+
+	(self isFixedKnownObject: valueObj)
+		ifTrue: [ ^ false ].
+
+	^ self isInObjectMemory: valueObj
+]
+
 { #category : 'object testing' }
 SpurMemoryManager >> isPermanent: oop [
 
@@ -10777,19 +10795,10 @@ SpurMemoryManager >> possiblePermObjectStoreInto: destObj value: valueObj [
 	(self isRemembered: destObj)
 		ifTrue: [ ^ self ].
 
-	(self isImmediate: valueObj)
-		ifTrue: [ ^ self ].
-
 	(self getMemoryMap isPermanentObject: destObj) 
 		ifFalse: [ ^ self ].
 
-	(self getMemoryMap isPermanentObject: valueObj) 
-		ifTrue: [ ^ self ].
-		
-	(self isFixedKnownObject: valueObj)
-		ifTrue: [ ^ self ].
-
-	(self isInObjectMemory: valueObj)
+	(self isPermStoreCheckNeededFor: valueObj)
 		ifFalse: [ ^ self ].
 		
 	self getFromPermToNewSpaceRememberedSet remember: destObj.
