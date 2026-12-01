@@ -1258,30 +1258,6 @@ VMPermanentSpaceMemoryTest >> testPermForwarderReferencedFromLargeOldObjectIsFol
 ]
 
 { #category : 'test - moving' }
-VMPermanentSpaceMemoryTest >> testPermObjectPointingToOldSpaceIsUpdatedWhenCompactingForSaving [
-
-	| oldObject1 permanentObject1 oldObject2 oldObject2Hash |
-	
-	oldObject1 := self newOldSpaceObjectWithSlots: 1.
-	self newOldSpaceObjectWithSlots: 3.
-	self newOldSpaceObjectWithSlots: 3.
-	oldObject2 := self newOldSpaceObjectWithSlots: 1.
-	self newOldSpaceObjectWithSlots: 3.
-	self newOldSpaceObjectWithSlots: 3.
-	self newOldSpaceObjectWithSlots: 3.
-	self newOldSpaceObjectWithSlots: 3.
-		
-	memory storePointer: 0 ofObject: oldObject1  withValue: oldObject2.
-	
-	oldObject2Hash := memory hashBitsOf: oldObject2.
-	permanentObject1 := memory moveToPermSpace: oldObject1.	
-
-	memory garbageCollectForSnapshot.
-
-	self assert: (memory hashBitsOf: (memory fetchPointer: 0 ofObject: permanentObject1)) equals: oldObject2Hash
-]
-
-{ #category : 'test - moving' }
 VMPermanentSpaceMemoryTest >> testPermObjectMovedInEarlierBulkDoesNotPointToForwarderAfterLaterBulk [
 
 	"A perm object moved by one bulk move points to an old object that a later bulk move
@@ -1332,6 +1308,30 @@ VMPermanentSpaceMemoryTest >> testPermObjectMovedInEarlierBulkKeepsReferentAfter
 	memory fullGC.
 
 	self assert: (memory getMemoryMap isPermanentObject: (memory fetchPointer: 0 ofObject: permanentObject1)).
+	self assert: (memory hashBitsOf: (memory fetchPointer: 0 ofObject: permanentObject1)) equals: oldObject2Hash
+]
+
+{ #category : 'test - moving' }
+VMPermanentSpaceMemoryTest >> testPermObjectPointingToOldSpaceIsUpdatedWhenCompactingForSaving [
+
+	| oldObject1 permanentObject1 oldObject2 oldObject2Hash |
+	
+	oldObject1 := self newOldSpaceObjectWithSlots: 1.
+	self newOldSpaceObjectWithSlots: 3.
+	self newOldSpaceObjectWithSlots: 3.
+	oldObject2 := self newOldSpaceObjectWithSlots: 1.
+	self newOldSpaceObjectWithSlots: 3.
+	self newOldSpaceObjectWithSlots: 3.
+	self newOldSpaceObjectWithSlots: 3.
+	self newOldSpaceObjectWithSlots: 3.
+		
+	memory storePointer: 0 ofObject: oldObject1  withValue: oldObject2.
+	
+	oldObject2Hash := memory hashBitsOf: oldObject2.
+	permanentObject1 := memory moveToPermSpace: oldObject1.	
+
+	memory garbageCollectForSnapshot.
+
 	self assert: (memory hashBitsOf: (memory fetchPointer: 0 ofObject: permanentObject1)) equals: oldObject2Hash
 ]
 
