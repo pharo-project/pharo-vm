@@ -56,7 +56,9 @@ INT_PTR DebugWindow_WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
 			EndDialog(hwnd,0);
 			debugWindowHWND = NULL;
 			free(logBuffer);
+			logBuffer = NULL;
 			free(logBufferWide);
+			logBufferWide = NULL;
 			break;
 		}
 
@@ -123,6 +125,9 @@ void scrollToPosition(){
 	 */
 
 	FILE *log = getErrorLogFile();
+	if(log == NULL || logBuffer == NULL || logBufferWide == NULL){
+		return;
+	}
 
 	char logBuffer2[LOGBUFFER_SIZE * 2 + 1];
 
@@ -210,6 +215,9 @@ void scrollToPosition(){
 void updateLogText(){
 	SCROLLINFO scrollInfo;
 	FILE *log = getErrorLogFile();
+	if(log == NULL){
+		return;
+	}
 
 	logLength = ftell(log);
 	logPosition = logLength - LOGBUFFER_SIZE;
