@@ -1907,7 +1907,7 @@ void sqResolverGetAddressInfoHostSizeServiceSizeFlagsFamilyTypeProtocol(char *ho
   if (servSize && (family == SQ_SOCKET_FAMILY_LOCAL) && (servSize < sizeof(((struct sockaddr_un *)0)->sun_path)) && !(flags & SQ_SOCKET_NUMERIC))
     {
       struct stat st;
-      if ((0 == stat(servName, &st)) && (st.st_mode & S_IFSOCK))
+      if ((0 == stat(serv, &st)) && (st.st_mode & S_IFSOCK))
 	{
 	  struct sockaddr_un *saun= calloc(1, sizeof(struct sockaddr_un));
 	  localInfo= (struct addrinfo *)calloc(1, sizeof(struct addrinfo));
