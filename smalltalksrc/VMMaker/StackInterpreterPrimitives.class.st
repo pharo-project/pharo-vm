@@ -162,8 +162,9 @@ StackInterpreterPrimitives >> doPrimitiveWorkerCallout [
 	<option: #FEATURE_THREADED_FFI>
 	
 	<export: true>
-	| externalFunction cif PARAM_EXTERNALFUNCTION PARAM_ARGUMENTS PARAM_SEMAPHORE_INDEX PARAM_RECEIVER argumentsArrayOop argumentSize parameters returnHolder primitiveReceiver worker semaphoreIndex task |
-	<var: #parameters type: #'void **'>
+	| externalFunction cif PARAM_EXTERNALFUNCTION PARAM_ARGUMENTS PARAM_SEMAPHORE_INDEX PARAM_RECEIVER argumentsArrayOop argumentSize callParameters ownedParameterHolders returnHolder primitiveReceiver worker semaphoreIndex task |
+	<var: #callParameters type: #'void **'>
+	<var: #ownedParameterHolders type: #'void **'>
 	<var: #returnHolder type: #'void *'>
 	<var: #task type: #'WorkerTask *'>
 	<var: #externalFunction type: #'void *'>
@@ -212,7 +213,9 @@ StackInterpreterPrimitives >> doPrimitiveWorkerCallout [
 	(objectMemory slotSizeOf: argumentsArrayOop) = argumentSize
 		ifFalse: [ ^ self primitiveFailFor: PrimErrBadArgument ].
 		
-	parameters := self allocateParameters: argumentSize using: [ :aSize | 
+	callParameters := self allocateParameters: argumentSize using: [ :aSize | 
+		self calloc: aSize _: (self sizeof: #'void*')].
+	ownedParameterHolders := self allocateParameters: argumentSize using: [ :aSize |
 		self calloc: aSize _: (self sizeof: #'void*')].
 
 	0 to: argumentSize - 1 do: [ :i | 
@@ -220,13 +223,15 @@ StackInterpreterPrimitives >> doPrimitiveWorkerCallout [
 		argType := cif argTypeAt: i.
 
 		argHolder := self malloc: argType size.
-		parameters at: i put: argHolder.
+		callParameters at: i put: argHolder.
+		ownedParameterHolders at: i put: argHolder.
 	
 		self marshallArgumentFrom: argumentsArrayOop atIndex: i into: argHolder ofType: argType type withSize: argType size.
 				
 		self failed 
 				ifTrue: [ 
-					self freeArgumentsArray: parameters count: argumentSize.
+					self freeArgumentsArray: callParameters count: argumentSize.
+					self free: ownedParameterHolders.
 					^ self primitiveFailFor: PrimErrBadArgument ]].
 	
 	cif returnType size > 0 
@@ -235,10 +240,302 @@ StackInterpreterPrimitives >> doPrimitiveWorkerCallout [
 
 	" 5. Create the worker task and enqueue it"
 
-	task := self worker_task_new: externalFunction _: cif _: parameters _: returnHolder _: semaphoreIndex.
+	task := self worker_task_new: externalFunction _: cif _: callParameters _: ownedParameterHolders _: returnHolder _: semaphoreIndex.
 
 	self worker_dispatch_callout: worker _: task.
 
+	self pop: 4 thenPush: (objectMemory newExternalAddressWithValue: (self cCoerce: task asInteger to: 'void*'))
+]
+
+{ #category : 'ffi' }
+StackInterpreterPrimitives >> doPrimitiveGILWorkerCallout [
+	"Phase-1 GIL-specific publication path.
+	This intentionally does not alter the legacy worker callout primitive.
+	It prepares a GIL callout task, publishes it into the interpreter runtime
+	state, and forces an interrupt check so the VM-thread safe-point hook can
+	service it later."
+	<inline: false>
+	<option: #FEATURE_THREADED_FFI>
+
+	<export: true>
+	| externalFunction cif PARAM_EXTERNALFUNCTION PARAM_ARGUMENTS PARAM_SEMAPHORE_INDEX PARAM_RECEIVER argumentsArrayOop argumentSize callParameters ownedParameterHolders returnHolder semaphoreIndex primitiveReceiver task worker activeGILContext |
+	<var: #callParameters type: #'void **'>
+	<var: #ownedParameterHolders type: #'void **'>
+	<var: #returnHolder type: #'void *'>
+	<var: #task type: #'WorkerTask *'>
+	<var: #worker type: #'GILWorker *'>
+	<var: #externalFunction type: #'void *'>
+	<var: #activeGILContext type: #'VMGILContext *'>
+
+	PARAM_RECEIVER 				:= 3.
+	PARAM_EXTERNALFUNCTION 	:= 2.
+	PARAM_ARGUMENTS 			:= 1.
+	PARAM_SEMAPHORE_INDEX 	:= 0.
+
+	externalFunction := self getHandler: (self stackValue: PARAM_EXTERNALFUNCTION).
+	self failed
+		ifTrue: [
+			self logDebug: 'Detachable callout invalid External Function Argument'.
+			^ self primitiveFailFor: PrimErrBadArgument ].
+	(self cCode: 'externalFunction == 0' inSmalltalk: [ externalFunction isNil ])
+		ifTrue: [
+			self logDebug: 'Detachable callout null external function handle'.
+			^ self primitiveFailFor: PrimErrBadArgument ].
+
+	cif := self getHandlerAsCif: (objectMemory
+				fetchPointer: 1
+				ofObject: (self stackValue: PARAM_EXTERNALFUNCTION)).
+
+	self failed
+		ifTrue: [
+			self logDebug: 'Detachable callout invalid CIF in ExternalFunction'.
+			^ self primitiveFailFor: PrimErrBadArgument ].
+
+	semaphoreIndex := self stackIntegerValue: PARAM_SEMAPHORE_INDEX.
+	self failed
+		ifTrue: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+
+	primitiveReceiver := self stackValue: PARAM_RECEIVER.
+	worker := self getGILWorkerFromAddress: (self getHandler: primitiveReceiver).
+	self failed
+		ifTrue: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+
+	argumentsArrayOop := self stackValue: PARAM_ARGUMENTS.
+
+	(objectMemory isArray: argumentsArrayOop)
+		ifFalse: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+
+	argumentSize := cif numberArguments.
+
+	(objectMemory slotSizeOf: argumentsArrayOop) = argumentSize
+		ifFalse: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+
+	callParameters := self allocateParameters: argumentSize using: [ :aSize |
+		self calloc: aSize _: (self sizeof: #'void*') ].
+	ownedParameterHolders := self allocateParameters: argumentSize using: [ :aSize |
+		self calloc: aSize _: (self sizeof: #'void*') ].
+
+	0 to: argumentSize - 1 do: [ :i |
+		| argType argHolder |
+		argType := cif argTypeAt: i.
+
+		argHolder := self malloc: argType size.
+		callParameters at: i put: argHolder.
+		ownedParameterHolders at: i put: argHolder.
+
+		self marshallArgumentFrom: argumentsArrayOop atIndex: i into: argHolder ofType: argType type withSize: argType size.
+
+		self failed
+			ifTrue: [
+				self freeArgumentsArray: callParameters count: argumentSize.
+				self free: ownedParameterHolders.
+				^ self primitiveFailFor: PrimErrBadArgument ] ].
+
+	cif returnType size > 0
+		ifTrue: [ returnHolder := self malloc: (cif returnType size max: BytesPerWord) ]
+		ifFalse: [ returnHolder := nil ].
+
+	task := self worker_task_new_gil_callout: externalFunction _: cif _: callParameters _: ownedParameterHolders _: returnHolder _: semaphoreIndex.
+	task gilWorker: worker.
+
+	"Prefer the GIL context owned by the calling OS thread. The interpreter-wide
+	 gilActiveContext is shared with the VM thread and can point to a pending
+	 callout from another process while a GTK callback is running here. Any
+	 callout issued from the GIL worker thread must execute in place: handing it
+	 to the worker would target the same thread and deadlock or fail."
+	activeGILContext := self currentThreadActiveGILContext.
+	(activeGILContext notNil and: [ activeGILContext ~= 0 ])
+		ifTrue: [
+			self executePrimitiveCalloutIn: activeGILContext cif: cif
+				function: externalFunction returnHolder: returnHolder parameters: callParameters.
+			self signalSemaphoreWithIndex: semaphoreIndex.
+			^ self pop: 4 thenPush: (objectMemory newExternalAddressWithValue: (self cCoerce: task asInteger to: 'void*')) ].
+
+	self hasPendingGILHandoff ifTrue:
+		[
+			self
+				cCode: 'worker_log_rejected_gil_callout((void *)activeGILContext, (void *)gilActiveContext, (void *)gilPendingContext)'
+				inSmalltalk: [ nil ].
+			task freeTaskParameters.
+			task freeTaskReturnHolder.
+			task freeTaskStruct.
+			^ self primitiveFailFor: PrimErrInappropriate ].
+
+	self publishPendingGILCallout: task.
+	self failed ifTrue: [ ^ self primitiveFailFor: PrimErrNoMemory ].
+
+	self forceInterruptCheck.
+	self pop: 4 thenPush: (objectMemory newExternalAddressWithValue: (self cCoerce: task asInteger to: 'void*'))
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> executePrimitiveCalloutIn: context cif: cif function: function returnHolder: returnHolder parameters: parameters [
+	"Unlike a detached event loop, this call has an unfinished primitive frame."
+	<var: #context type: #'VMGILContext *'>
+	<var: #cif type: #'ffi_cif *'>
+	<var: #function type: #'void *'>
+	<var: #returnHolder type: #'void *'>
+	<var: #parameters type: #'void **'>
+
+	context primitiveCalloutActive: 1.
+	self
+		cCode: 'worker_execute_active_gil_callout(context, cif, function, returnHolder, parameters)'
+		inSmalltalk: [ self ffi_call: cif _: function _: returnHolder _: parameters ].
+	context primitiveCalloutActive: 0
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> currentThreadActiveGILContext [
+	"Answer the GIL context attached to the calling OS thread, or nil.
+	 This is the worker runtime's thread-local value. It must be preferred over
+	 gilActiveContext whenever deciding whether a callout can execute in place,
+	 because gilActiveContext is a single global shared by the VM thread and the
+	 GIL worker thread (a pending handoff from another process may overwrite it)."
+	<returnTypeC: #'VMGILContext *'>
+
+	^ self
+		cCode: '(VMGILContext *)worker_current_thread_active_gil_context()'
+		inSmalltalk: [ gilActiveContext ]
+]
+
+{ #category : 'ffi' }
+StackInterpreterPrimitives >> doPrimitiveDetachableGILWorkerCallout [
+	"Run a long-lived foreign callout on the GIL worker without initially
+	borrowing interpreter ownership. The outer foreign call executes detached.
+	Callbacks may attach the interpreter temporarily on demand, but this
+	primitive must not start from an already attached borrowed session."
+	<inline: false>
+	<option: #FEATURE_THREADED_FFI>
+
+	| externalFunction cif PARAM_EXTERNALFUNCTION PARAM_ARGUMENTS PARAM_SEMAPHORE_INDEX PARAM_RECEIVER argumentsArrayOop argumentSize callParameters ownedParameterHolders returnHolder semaphoreIndex primitiveReceiver task context worker activeContextState |
+	<var: #callParameters type: #'void **'>
+	<var: #ownedParameterHolders type: #'void **'>
+	<var: #returnHolder type: #'void *'>
+	<var: #task type: #'WorkerTask *'>
+	<var: #context type: #'VMGILContext *'>
+	<var: #worker type: #'GILWorker *'>
+	<var: #externalFunction type: #'void *'>
+
+	PARAM_RECEIVER := 3.
+	PARAM_EXTERNALFUNCTION := 2.
+	PARAM_ARGUMENTS := 1.
+	PARAM_SEMAPHORE_INDEX := 0.
+
+	externalFunction := self getHandler: (self stackValue: PARAM_EXTERNALFUNCTION).
+	self failed
+		ifTrue: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+	(self cCode: 'externalFunction == 0' inSmalltalk: [ externalFunction isNil ])
+		ifTrue: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+
+	cif := self getHandlerAsCif: (objectMemory
+				fetchPointer: 1
+				ofObject: (self stackValue: PARAM_EXTERNALFUNCTION)).
+
+	self failed
+		ifTrue: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+
+	semaphoreIndex := self stackIntegerValue: PARAM_SEMAPHORE_INDEX.
+	self failed
+		ifTrue: [
+			self logDebug: 'Detachable callout invalid semaphore index'.
+			^ self primitiveFailFor: PrimErrBadArgument ].
+
+	primitiveReceiver := self stackValue: PARAM_RECEIVER.
+	worker := self getGILWorkerFromAddress: (self getHandler: primitiveReceiver).
+	self failed
+		ifTrue: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+
+	argumentsArrayOop := self stackValue: PARAM_ARGUMENTS.
+	(objectMemory isArray: argumentsArrayOop)
+		ifFalse: [
+			self logDebug: 'Detachable callout argument array is not an Array'.
+			^ self primitiveFailFor: PrimErrBadArgument ].
+
+	argumentSize := cif numberArguments.
+	(objectMemory slotSizeOf: argumentsArrayOop) = argumentSize
+		ifFalse: [
+			self logDebug: 'Detachable callout argument array size mismatch'.
+			^ self primitiveFailFor: PrimErrBadArgument ].
+
+	callParameters := self allocateParameters: argumentSize using: [ :aSize |
+		self calloc: aSize _: (self sizeof: #'void*') ].
+	ownedParameterHolders := self allocateParameters: argumentSize using: [ :aSize |
+		self calloc: aSize _: (self sizeof: #'void*') ].
+
+	0 to: argumentSize - 1 do: [ :i |
+		| argType argHolder |
+		argType := cif argTypeAt: i.
+		argHolder := self malloc: argType size.
+		callParameters at: i put: argHolder.
+		ownedParameterHolders at: i put: argHolder.
+		self marshallArgumentFrom: argumentsArrayOop atIndex: i into: argHolder ofType: argType type withSize: argType size.
+		self failed ifTrue: [
+			self logDebug: 'Detachable callout could not convert argument index: %d' _: i + 1.
+			self freeArgumentsArray: callParameters count: argumentSize.
+			self free: ownedParameterHolders.
+			^ self primitiveFailFor: PrimErrBadArgument ] ].
+
+	cif returnType size > 0
+		ifTrue: [ returnHolder := self malloc: (cif returnType size max: BytesPerWord) ]
+		ifFalse: [ returnHolder := nil ].
+
+	task := self worker_task_new_detachable_gil_callout: externalFunction _: cif _: callParameters _: ownedParameterHolders _: returnHolder _: semaphoreIndex.
+	task gilWorker: worker.
+
+	((gilActiveContext notNil and: [ gilActiveContext ~= 0 ])
+		and: [ (self gilContextSessionState: gilActiveContext) = self gilContextStateAttached ])
+		ifTrue: [
+			self logDebug: 'Detachable callout rejected because a borrowed GIL session is already attached'.
+			task freeTaskParameters.
+			task freeTaskReturnHolder.
+			task freeTaskStruct.
+			^ self primitiveFailFor: PrimErrInappropriate ].
+
+	(gilActiveContext notNil and: [ gilActiveContext ~= 0 ])
+		ifTrue: [
+			activeContextState := self gilContextSessionState: gilActiveContext.
+			(activeContextState ~= self gilContextStateClosed and: [ activeContextState ~= self gilContextStateBroken ]) ifTrue: [
+			self logDebug: 'Detachable callout rejected because another GIL context is still active'.
+			task freeTaskParameters.
+			task freeTaskReturnHolder.
+			task freeTaskStruct.
+			^ self primitiveFailFor: PrimErrInappropriate ] ].
+
+	self hasPendingGILHandoff ifTrue:
+		[
+			self logDebug: 'Detachable callout rejected due to pending GIL handoff'.
+			task freeTaskParameters.
+			task freeTaskReturnHolder.
+			task freeTaskStruct.
+			^ self primitiveFailFor: PrimErrInappropriate ].
+
+	self ensureGILSynchronizationPrimitives.
+	context := self newGILContextForTask: task.
+	self failed ifTrue: [
+		task freeTaskParameters.
+		task freeTaskReturnHolder.
+		task freeTaskStruct.
+		^ self primitiveFailFor: PrimErrNoMemory ].
+
+	self gilContextSessionState: context put: self gilContextStateDetached.
+	self gilContextOwnerState: context put: 1.
+	self gilContextAttachCount: context put: 0.
+	self setCurrentActiveGILContext: context.
+	task
+		queueHandle: gilHandoffSemaphore;
+		callbackSemaphore: gilHandbackSemaphore;
+		gilContext: context.
+	(self cCode: 'worker == 0' inSmalltalk: [ worker isNil ]) ifTrue: [
+		task freeTaskParameters.
+		task freeTaskReturnHolder.
+		task freeTaskStruct.
+		self
+			cCode: 'gilActiveContext = 0'
+			inSmalltalk: [ self setCurrentActiveGILContext: nil ].
+		self releaseGILContext: context.
+		^ self primitiveFailFor: PrimErrNoMemory ].
+
+	self dispatchDetachedGILWorkerCallout: worker _: task.
 	self pop: 4 thenPush: (objectMemory newExternalAddressWithValue: (self cCoerce: task asInteger to: 'void*'))
 ]
 
@@ -279,8 +576,17 @@ StackInterpreterPrimitives >> doPrimitiveWorkerExtractReturnValue [
 		ofType: task cif returnType 
 		poping: 2.
 
-	"4. Free the task."	
-	task freeTask.
+	"4. Free the task."
+	(task gilContext notNil and: [ task gilContext ~= 0 ]) ifTrue: [
+		self currentActiveGILContext = task gilContext ifTrue: [
+			self
+				cCode: 'gilActiveContext = 0'
+				inSmalltalk: [ self setCurrentActiveGILContext: nil ] ].
+		self releaseGILContext: task gilContext.
+		task gilContext: nil ].
+	task freeTaskParameters.
+	task freeTaskReturnHolder.
+	task freeTaskStruct.
 ]
 
 { #category : 'ffi - helpers' }
@@ -340,6 +646,34 @@ StackInterpreterPrimitives >> getWorkerFromAddress: anInteger [
 		  inSmalltalk: [ 
 			self assert: anInteger = libFFI testWorker asInteger.
 			libFFI testWorker ]
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> getGILWorkerFromAddress: anInteger [
+
+	^ self
+		  cCode: [ self cCoerce: anInteger to: #'GILWorker *' ]
+		  inSmalltalk: [
+			self assert: anInteger = libFFI testWorker asInteger.
+			libFFI testWorker ]
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> currentGILWorker [
+	<returnTypeC: #'GILWorker *'>
+
+	^ self
+		cCode: 'current_gil_worker()'
+		inSmalltalk: [ libFFI testWorker ]
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> gilWorkerCallbackDetachPolicyForTask: task [
+	<var: #task type: #'WorkerTask *'>
+
+	^ self
+		cCode: 'gil_worker_callback_detach_policy((GILWorker *)task->gilWorker)'
+		inSmalltalk: [ self vmGILCallbackDetachPolicy ]
 ]
 
 { #category : 'ffi - helpers' }
@@ -3977,6 +4311,97 @@ StackInterpreterPrimitives >> primitiveWorkerCallout [
 ]
 
 { #category : 'ffi' }
+StackInterpreterPrimitives >> primitiveGILWorkerCallout [
+	"Separate phase-1 GIL callout entry point.
+	This is intentionally distinct from primitiveWorkerCallout so legacy
+	threaded FFI behavior remains unchanged while the GIL path is developed."
+	<export: true>
+
+	self cppIf: FEATURE_THREADED_FFI ifTrue: [
+		self doPrimitiveGILWorkerCallout.
+	] ifFalse: [
+		self primitiveFailFor: PrimErrUnsupported ]
+]
+
+{ #category : 'ffi' }
+StackInterpreterPrimitives >> primitiveDetachableGILWorkerCallout [
+	<export: true>
+
+	self cppIf: FEATURE_THREADED_FFI ifTrue: [
+		self doPrimitiveDetachableGILWorkerCallout.
+	] ifFalse: [
+		self primitiveFailFor: PrimErrUnsupported ]
+]
+
+{ #category : 'ffi' }
+StackInterpreterPrimitives >> primitiveGILWorkerDeferProcess [
+	<export: true>
+
+	self cppIf: FEATURE_THREADED_FFI ifTrue: [
+		self doPrimitiveGILWorkerDeferProcess.
+	] ifFalse: [
+		self primitiveFailFor: PrimErrUnsupported ]
+]
+
+{ #category : 'ffi' }
+StackInterpreterPrimitives >> primitiveDetachGILWorkerContext [
+	<export: true>
+	self primitiveFailFor: PrimErrInappropriate
+]
+
+{ #category : 'ffi' }
+StackInterpreterPrimitives >> primitiveActivatePendingGILWorkerDetach [
+	<export: true>
+
+	self cppIf: FEATURE_THREADED_FFI ifTrue: [
+		| primitiveReceiver |
+		primitiveReceiver := self stackTop.
+		self
+			cCode: 'worker_activate_pending_gil_detach()'
+			inSmalltalk: [ nil ].
+		self pop: 1 thenPush: primitiveReceiver
+	] ifFalse: [
+		self primitiveFailFor: PrimErrUnsupported ]
+]
+
+{ #category : 'ffi' }
+StackInterpreterPrimitives >> primitiveIsInGILWorkerContext [
+	<export: true>
+	| context |
+	<var: #context type: #'VMGILContext *'>
+
+	self cppIf: FEATURE_THREADED_FFI ifTrue: [
+		context := self currentThreadActiveGILContext.
+		self pop: 1 thenPush: ((context notNil and: [ context ~= 0 ])
+			ifTrue: [ objectMemory trueObject ]
+			ifFalse: [ objectMemory falseObject ]) ]
+	ifFalse: [
+		self primitiveFailFor: PrimErrUnsupported ]
+]
+
+{ #category : 'ffi' }
+StackInterpreterPrimitives >> primitiveReattachGILWorkerContext [
+	<export: true>
+	self primitiveFailFor: PrimErrInappropriate
+]
+
+{ #category : 'ffi' }
+StackInterpreterPrimitives >> primitiveRegisterGILDirectCallbackProcess [
+	<export: true>
+	| primitiveReceiver callbackProcess |
+
+	self cppIf: FEATURE_THREADED_FFI ifTrue: [
+		primitiveReceiver := self stackValue: 1.
+		callbackProcess := self stackValue: 0.
+		(objectMemory isPointersNonImm: callbackProcess) ifFalse: [
+			^ self primitiveFailFor: PrimErrBadArgument ].
+		gilDirectCallbackProcess := callbackProcess.
+		self pop: 2 thenPush: primitiveReceiver
+	] ifFalse: [
+		self primitiveFailFor: PrimErrUnsupported ]
+]
+
+{ #category : 'ffi' }
 StackInterpreterPrimitives >> primitiveWorkerExtractReturnValue [
 	"Because of Slang restrictions, making FFI optional requires cutting the primitive in two different methods. Otherwise slang will unconditionally do all local declarations which may refer to invalid types if FFI is not enabled.
 	
@@ -4003,7 +4428,7 @@ StackInterpreterPrimitives >> ptEnterInterpreterFromCallback: aPointer [
 	<var: #aPointer type: #'void *'>
 	<var: #vmCallbackContext type: #'VMCallbackContext *'>
 	
-	| vmCallbackContext suspendedProcess |
+	| vmCallbackContext suspendedProcess callbackProcess |
 	
 	vmCallbackContext := self 
 		cCode: [self cCoerce: aPointer to: #'VMCallbackContext *'] 
@@ -4022,10 +4447,159 @@ StackInterpreterPrimitives >> ptEnterInterpreterFromCallback: aPointer [
 	
 	suspendedProcess := self supendActiveProcess.
 	self pushSameThreadCalloutSuspendedProcess: suspendedProcess. 
+
+	callbackProcess := gilDirectCallbackProcess.
+	((gilActiveContext notNil and: [ gilActiveContext ~= 0 ])
+		and: [ callbackProcess notNil and: [ callbackProcess ~= 0 ] ])
+		ifTrue: [ self transferTo: callbackProcess from: CSCallbackEnter ].
 	
 	self enterSmalltalkExecutive.	
 	
 	"NEVER REACHED"
+	^ 1
+]
+
+{ #category : 'ffi' }
+StackInterpreterPrimitives >> ptEnterInterpreterFromDirectGILCallback: aPointer [
+	"Enter the interpreter from a callback associated with the current GIL
+	worker context. If the outer callout is detached, only the first callback
+	attachs the interpreter back to the worker; nested callbacks merely bump
+	the attach count."
+	<api>
+	<export: true>
+	<returnTypeC: #sqInt>
+	<var: #aPointer type: #'void *'>
+	<var: #vmCallbackContext type: #'VMCallbackContext *'>
+
+	| vmCallbackContext callbackProcess context task suspendedProcess attachCount callbackGILContext previousGILContext |
+	<var: #context type: #'VMGILContext *'>
+	<var: #callbackGILContext type: #'VMGILContext *'>
+	<var: #previousGILContext type: #'VMGILContext *'>
+	<var: #task type: #'WorkerTask *'>
+	<var: #suspendedProcess type: #sqInt>
+	<var: #attachCount type: #sqInt>
+
+		vmCallbackContext := self
+			cCode: [ self cCoerce: aPointer to: #'VMCallbackContext *' ]
+			inSmalltalk: [ aPointer ].
+	callbackGILContext := self
+		cCode: 'vmCallbackContext->activeGILContext'
+		inSmalltalk: [ vmCallbackContext activeGILContext ].
+	(callbackGILContext notNil and: [ callbackGILContext ~= 0 ])
+		ifTrue: [ context := callbackGILContext ]
+		ifFalse: [ context := gilActiveContext ].
+	(context isNil or: [ context = 0 ]) ifTrue: [
+		self error: 'Direct GIL callback entered without an active GIL context' ].
+	self
+		cCode: 'if (worker_current_thread_active_gil_context() != context) error("Direct GIL callback entered on the wrong OS thread")'
+		inSmalltalk: [ nil ].
+
+	attachCount := self gilContextAttachCount: context.
+	attachCount := attachCount + 1.
+	self gilContextAttachCount: context put: attachCount.
+	self noteDirectCallbackEnterIn: context attachCount: attachCount.
+
+	attachCount = 1 ifTrue: [
+		(self gilContextSessionState: context) = self gilContextStateDetached
+			ifTrue: [
+				self noteDirectCallbackReattachIn: context.
+				task := self
+					cCode: 'context->task'
+					inSmalltalk: [ context task ].
+				(task isNil or: [ task = 0 ]) ifTrue:
+					[self error: 'Detached GIL callback missing task context' ].
+				"Register a reattach request without touching the active pending
+				 handoff pair. A different VM callout may still be waiting for its
+				 safe point, and clearing that publication is not a reservation.
+				 The VM finishes/acknowledges it and publishes this request itself."
+				(self registerGILReattachRequestFor: context) ifFalse: [
+					self error: 'Could not register detached GIL callback reattach request' ].
+				"Wake the VM even when no callout publication is pending; the
+				 request itself is the reason the VM must reach a safe point."
+				self forceInterruptCheck.
+				self
+					cCode: 'aioInterruptPoll()'
+					inSmalltalk: [ nil ].
+				(self waitForGILReattachGrantFor: context) ifFalse: [
+					self error: 'Detached GIL callback lost its reattach grant' ].
+				self clearGILReattachRequestFor: context.
+				(self gilContextOwnerState: context) = 2 ifFalse: [
+					self error: 'Detached GIL callback entered without a reattach grant' ].
+				self gilContextOwnerState: context put: 3.
+				self gilContextSessionState: context put: self gilContextStateAttached.
+				self gilContextPendingReason: context put: 0 ]
+			ifFalse: [
+				(self gilContextSessionState: context) = self gilContextStateAttachedIdle
+					ifTrue: [ self gilContextSessionState: context put: self gilContextStateAttached ]
+					ifFalse: [
+						(self gilContextSessionState: context) = self gilContextStateAttached ifFalse: [
+							self error: 'Direct GIL callback expected a detached, attached, or attached-idle context before first attach' ] ] ] ].
+	attachCount > 1 ifTrue: [
+		(self gilContextSessionState: context) = self gilContextStateAttached ifFalse: [
+			self error: 'Nested direct GIL callback entered while context is not attached' ] ].
+
+	"Only now does this thread own the interpreter. Until the detached handoff
+	 completes the VM thread may still change/release gilActiveContext and use
+	 ioVMThread. Do not publish our identity or retain its old context while
+	 waiting, or callback leave can restore a context that has already been freed."
+	(self gilContextOwnerState: context) = 3 ifFalse: [
+		self error: 'Direct GIL callback entered without worker ownership' ].
+	self
+		cCode: 'vmCallbackContext->savedVMThreadId = ioVMThread'
+		inSmalltalk: [ vmCallbackContext savedVMThreadId: #previousVMThread ].
+	self
+		cCode: 'ioVMThread = ioCurrentOSThread()'
+		inSmalltalk: [ nil ].
+	previousGILContext := gilActiveContext.
+	vmCallbackContext previousGILContext: previousGILContext.
+	self setCurrentActiveGILContext: context.
+
+		vmCallbackContext previousCallbackContext:
+			(self
+				cCode: 'context->activeCallbackContext'
+				inSmalltalk: [ context activeCallbackContext ]).
+		self
+			cCode: 'context->activeCallbackContext = vmCallbackContext'
+			inSmalltalk: [ context activeCallbackContext: vmCallbackContext ].
+
+	vmCallbackContext savedPrimFunctionPointer: primitiveFunctionPointer.
+	self saveCStackStateForCallbackContext: vmCallbackContext.
+	vmCallbackContext savedCallbackNewMethod: newMethod.
+	vmCallbackContext interruptedProcessWasScheduled: 0.
+	vmCallbackContext callbackSchedulingEnabled: 0.
+	vmCallbackContext interruptedProcessHasNativeContinuation:
+		((context primitiveCalloutActive = 1) ifTrue: [ 1 ] ifFalse: [ 0 ]).
+	"The callback runs above this boundary; nested primitives mark their own."
+	context primitiveCalloutActive: 0.
+
+		vmCallbackContext savedCallbackProcess: nil.
+		vmCallbackContext savedCallbackSuspendedContext: nil.
+		callbackProcess := self freshDirectCallbackProcess.
+	(callbackProcess notNil and: [ callbackProcess ~= 0 ]) ifTrue: [
+		vmCallbackContext savedCallbackProcess: callbackProcess.
+		"Mirror the same-thread callback path here: remember the currently
+		 active process so callback leave can resume it, then perform a normal
+		 process transfer into the callback clone. The transfer stores the
+		 caller's current suspended context in-place, which is exactly what we
+		 need on repeated direct callbacks."
+		suspendedProcess := self activeProcess.
+		vmCallbackContext savedCallbackSuspendedContext: suspendedProcess.
+		self transferTo: callbackProcess from: CSCallbackEnter ].
+	self enterSmalltalkExecutive.
+
+	"NEVER REACHED"
+	^ 1
+]
+
+{ #category : 'ffi' }
+StackInterpreterPrimitives >> ptReattachInterpreterForDetachedGILCallout: aPointer [
+	<api>
+	<export: true>
+	<returnTypeC: #sqInt>
+	<var: #aPointer type: #'void *'>
+	self
+		cCode: '(void)aPointer'
+		inSmalltalk: [ nil ].
 	^ 1
 ]
 
@@ -4058,6 +4632,131 @@ StackInterpreterPrimitives >> ptExitInterpreterToCallback: aPointer [
 
 ]
 
+{ #category : 'ffi' }
+StackInterpreterPrimitives >> ptExitInterpreterToDirectGILCallback: aPointer [
+	<api>
+	<export: true>
+	<returnTypeC: #sqInt>
+	<var: #aPointer type: #'void *'>
+	<var: #vmCallbackContext type: #'VMCallbackContext *'>
+
+		| vmCallbackContext suspendedProcess context attachCount callbackProcess task |
+	<var: #context type: #'VMGILContext *'>
+	<var: #suspendedProcess type: #sqInt>
+	<var: #attachCount type: #sqInt>
+	<var: #task type: #'WorkerTask *'>
+
+	vmCallbackContext := self
+		cCode: [ self cCoerce: aPointer to: #'VMCallbackContext *' ]
+		inSmalltalk: [ aPointer ].
+	callbackProcess := vmCallbackContext savedCallbackProcess.
+	suspendedProcess := ((callbackProcess notNil
+		and: [ callbackProcess ~= 0 ])
+			ifTrue: [ vmCallbackContext savedCallbackSuspendedContext ]
+			ifFalse: [ 0 ]).
+		context := gilActiveContext.
+		(context isNil or: [ context = 0 ]) ifTrue: [
+			self error: 'Direct GIL callback exit without an active GIL context' ].
+		((self
+			cCode: 'context->activeCallbackContext == vmCallbackContext'
+			inSmalltalk: [ context activeCallbackContext == vmCallbackContext ])) ifFalse: [
+				self error: 'Direct GIL callback exit order mismatch' ].
+		attachCount := self gilContextAttachCount: context.
+		attachCount <= 0 ifTrue: [
+			self error: 'Direct GIL callback exit underflowed the attach count' ].
+		attachCount := attachCount - 1.
+		self gilContextAttachCount: context put: attachCount.
+		attachCount = 0 ifTrue: [
+			task := self
+				cCode: 'context->task'
+				inSmalltalk: [ context task ].
+			(self cCode: 'task == 0' inSmalltalk: [ task isNil ]) ifTrue: [
+				self error: 'Direct GIL callback exit missing task context' ].
+				(self shouldKeepDirectGILCallbackAttachedAfterLeave: context)
+				ifTrue: [ self gilContextSessionState: context put: self gilContextStateAttachedIdle ]
+				ifFalse: [ self gilContextSessionState: context put: self gilContextStateLeaving ] ].
+		(suspendedProcess notNil and: [ suspendedProcess ~= 0 ]) ifTrue: [
+			"Direct callback processes are re-entered explicitly and reset from
+			 the callback template before reuse. transferTo: has to restore the
+			 suspended process as usual, but afterwards the callback process must
+			 not keep a married stack page that will never be resumed."
+			vmCallbackContext interruptedProcessWasScheduled ~= 0 ifTrue: [
+				suspendedProcess := self removeHighestPriorityRunnableProcessOrNil.
+				suspendedProcess = 0 ifTrue: [
+					self error: 'No runnable continuation after direct callback' ] ].
+			self transferTo: suspendedProcess from: CSCallbackLeave.
+			(attachCount = 0 and: [ vmCallbackContext interruptedProcessWasScheduled ~= 0 ]) ifTrue: [
+				context savedSuspendedProcess: suspendedProcess.
+				context savedSuspendedContext: nil ].
+			self cleanupDirectCallbackProcessAfterLeave: callbackProcess ].
+		self
+			cCode: 'context->activeCallbackContext = vmCallbackContext->previousCallbackContext'
+			inSmalltalk: [ context activeCallbackContext: vmCallbackContext previousCallbackContext ].
+		self
+			cCode: 'vmCallbackContext->previousCallbackContext = 0'
+			inSmalltalk: [ vmCallbackContext previousCallbackContext: nil ].
+		self
+			cCode: 'vmCallbackContext->savedCallbackProcess = 0'
+			inSmalltalk: [ vmCallbackContext savedCallbackProcess: nil ].
+		self
+			cCode: 'vmCallbackContext->savedCallbackSuspendedContext = 0'
+			inSmalltalk: [ vmCallbackContext savedCallbackSuspendedContext: nil ].
+		newMethod := vmCallbackContext savedCallbackNewMethod.
+		vmCallbackContext savedCallbackNewMethod: 0.
+		context primitiveCalloutActive: vmCallbackContext interruptedProcessHasNativeContinuation.
+		self restoreCStackStateForCallbackContext: vmCallbackContext.
+		primitiveFunctionPointer := vmCallbackContext savedPrimFunctionPointer.
+		self
+			cCode: 'ioVMThread = vmCallbackContext->savedVMThreadId'
+			inSmalltalk: [ nil ].
+		self forceInterruptCheck.
+		self setCurrentActiveGILContext:
+			(self
+				cCode: 'vmCallbackContext->previousGILContext'
+				inSmalltalk: [ vmCallbackContext previousGILContext ]).
+		self
+			cCode: 'vmCallbackContext->activeGILContext = 0; vmCallbackContext->previousGILContext = 0'
+			inSmalltalk: [
+				vmCallbackContext activeGILContext: nil.
+				vmCallbackContext previousGILContext: nil ].
+	self siglong: vmCallbackContext trampoline jmp: 1.
+
+	"NEVER REACHED"
+	^ 1
+]
+
+{ #category : 'ffi' }
+StackInterpreterPrimitives >> ptEnterInterpreterFromGILWorkerContext: aPointer [
+	<api>
+	<returnTypeC: #sqInt>
+	<var: #aPointer type: #'void *'>
+	<var: #vmGILContext type: #'VMGILContext *'>
+	| vmGILContext deferredProcess |
+
+	vmGILContext := self
+		cCode: [ self cCoerce: aPointer to: #'VMGILContext *' ]
+		inSmalltalk: [ aPointer ].
+	self
+		cCode: 'vmGILContext->waitingThreadId = ioVMThread'
+		inSmalltalk: [ vmGILContext waitingThreadId: #previousVMThread ].
+	self
+		cCode: 'vmGILContext->attachedThreadId = ioCurrentOSThread()'
+		inSmalltalk: [ vmGILContext attachedThreadId: #currentVMThread ].
+	self
+		cCode: 'ioVMThread = ioCurrentOSThread()'
+		inSmalltalk: [ nil ].
+
+	deferredProcess := vmGILContext deferredProcess.
+	self saveCurrentCStackStateForGILContext: vmGILContext.
+	self gilContextAttachCount: vmGILContext put: 1.
+	self gilContextSessionState: vmGILContext put: self gilContextStateAttached.
+	self transferTo: deferredProcess from: CSCallbackEnter.
+	self enterSmalltalkExecutive.
+
+	"NEVER REACHED in the successful path"
+	^ 1
+]
+
 { #category : 'ffi - helpers' }
 StackInterpreterPrimitives >> pushSameThreadCalloutSuspendedProcess: aSuspendedProcess [
 
@@ -4067,6 +4766,353 @@ StackInterpreterPrimitives >> pushSameThreadCalloutSuspendedProcess: aSuspendedP
 		withValue: (objectMemory splObj: SuspendedProcessInCallout).
 
 	objectMemory splObj: SuspendedProcessInCallout put: aSuspendedProcess
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> freshDirectCallbackProcess [
+	| callbackProcessTemplate context suspendedContext cloned retainedProcess attachCount |
+
+	callbackProcessTemplate := gilDirectCallbackProcess.
+	(callbackProcessTemplate isNil or: [ callbackProcessTemplate = 0 ]) ifTrue: [ ^ 0 ].
+	context := self currentActiveGILContext.
+	callbackProcessTemplate = self activeProcess ifTrue: [
+		"The image's direct-callback loop can be the active process while it
+		 executes a callback. A native callback nested inside it must run on
+		 the current process; cloning from an active template would resume the
+		 template loop again. Top-level callbacks still require a suspended
+		 template."
+		((context notNil and: [ context ~= 0 ])
+			and: [ (self gilContextAttachCount: context) > 1 ])
+				ifTrue: [ ^ 0 ].
+		self error: 'Direct callback template process must stay suspended' ].
+
+	((context notNil) and: [ context ~= 0 ]) ifTrue: [
+		attachCount := self gilContextAttachCount: context.
+		retainedProcess := attachCount = 1
+			ifTrue: [ self gilContextRetainedDirectCallbackProcess: context ]
+			ifFalse: [
+				attachCount = 2
+					ifTrue: [ self gilContextRetainedNestedDirectCallbackProcess: context ]
+					ifFalse: [ 0 ] ].
+		((attachCount <= 2)
+			and: [ retainedProcess notNil
+			and: [ retainedProcess ~= 0
+			and: [ retainedProcess ~= objectMemory nilObject
+			and: [ retainedProcess ~= self activeProcess
+			and: [ (self processIsLinked: retainedProcess) not ] ] ] ] ]) ifTrue: [
+				"An unlinked, inactive process may still own a live continuation (e.g. it is
+				 suspended inside a callout under a nested callback, or parked waiting to be
+				 restored). Reusing it would overwrite its suspended context and orphan its
+				 frames, so clone instead."
+				(self gilProcessIsReferencedByLiveCallbackState: retainedProcess)
+					ifTrue: [
+						self
+							noteRetainedDirectCallbackProcessStillLive: retainedProcess
+							attachCount: attachCount ]
+					ifFalse: [
+						self noteDirectCallbackStickyReuseIn: context.
+						^ self prepareRetainedDirectCallbackProcess: retainedProcess ] ] ].
+	suspendedContext := self snapshotSuspendedContextOfProcess: callbackProcessTemplate.
+	cloned := self
+		cloneProcess: callbackProcessTemplate
+		withSuspendedContext: suspendedContext.
+	((context notNil) and: [ context ~= 0 ]) ifTrue: [
+		self noteDirectCallbackCloneIn: context.
+		attachCount := self gilContextAttachCount: context.
+		attachCount = 1
+			ifTrue: [ self gilContextRetainedDirectCallbackProcess: context put: cloned ]
+			ifFalse: [
+				attachCount = 2 ifTrue: [
+					self gilContextRetainedNestedDirectCallbackProcess: context put: cloned ] ] ].
+	^ cloned
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> gilProcessIsReferencedByLiveCallbackState: aProcess [
+	"Answer whether aProcess is still referenced by the GIL contexts or the callback
+	 contexts on their active callback chains, i.e. it may own a live continuation."
+	<inline: false>
+	<var: #context type: #'VMGILContext *'>
+	<var: #callbackContext type: #'VMCallbackContext *'>
+	| context callbackContext |
+	context := self currentActiveGILContext.
+	[ self cCode: 'context != 0' inSmalltalk: [ context notNil and: [ context ~= 0 ] ] ] whileTrue: [
+		((self cCode: 'context->savedSuspendedProcess' inSmalltalk: [ context savedSuspendedProcess ]) = aProcess
+			or: [ (self cCode: 'context->callbackRestoreProcess' inSmalltalk: [ context callbackRestoreProcess ]) = aProcess
+			or: [ (self cCode: 'context->deferredProcess' inSmalltalk: [ context deferredProcess ]) = aProcess ] ])
+				ifTrue: [ ^ true ].
+		callbackContext := self
+			cCode: 'context->activeCallbackContext'
+			inSmalltalk: [ context activeCallbackContext ].
+		[ self cCode: 'callbackContext != 0'
+			inSmalltalk: [ callbackContext notNil and: [ callbackContext ~= 0 ] ] ] whileTrue: [
+			((self cCode: 'callbackContext->savedCallbackProcess' inSmalltalk: [ callbackContext savedCallbackProcess ]) = aProcess
+				or: [ (self cCode: 'callbackContext->savedCallbackSuspendedContext' inSmalltalk: [ callbackContext savedCallbackSuspendedContext ]) = aProcess ])
+					ifTrue: [ ^ true ].
+			callbackContext := self
+				cCode: 'callbackContext->previousCallbackContext'
+				inSmalltalk: [ callbackContext previousCallbackContext ] ].
+		context := self
+			cCode: 'context->previousContext'
+			inSmalltalk: [ context previousContext ] ].
+	^ false
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> noteRetainedDirectCallbackProcessStillLive: aProcess attachCount: attachCount [
+	"Report (rate limited) that a retained direct callback process could not be reused
+	 because it is still referenced by live callback state."
+	<inline: false>
+	<var: #aProcess type: #sqInt>
+	<var: #attachCount type: #sqInt>
+	self
+		cCode: '{ static sqInt refusedCount = 0; refusedCount++; if (refusedCount <= 32 || (refusedCount % 1024) == 0) logError("GIL RETAINED DIRECT CALLBACK PROCESS STILL LIVE process=0x%lx attachCount=%ld refused=%ld; cloning instead", (long)aProcess, (long)attachCount, (long)refusedCount); }'
+		inSmalltalk: [ aProcess. attachCount ]
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> prepareRetainedDirectCallbackProcess: callbackProcess [
+	| callbackProcessTemplate suspendedContext |
+
+	callbackProcessTemplate := gilDirectCallbackProcess.
+	(callbackProcessTemplate isNil or: [ callbackProcessTemplate = 0 ]) ifTrue: [
+		self error: 'Direct callback template process is missing' ].
+	callbackProcess = self activeProcess ifTrue: [
+		self error: 'Retained direct callback process must stay suspended' ].
+
+	suspendedContext := self snapshotSuspendedContextOfProcess: callbackProcessTemplate.
+	objectMemory
+		storePointer: NextLinkIndex
+		ofObject: callbackProcess
+		withValue: objectMemory nilObject.
+	objectMemory
+		storePointer: SuspendedContextIndex
+		ofObject: callbackProcess
+		withValue: suspendedContext.
+	objectMemory
+		storePointer: MyListIndex
+		ofObject: callbackProcess
+		withValue: objectMemory nilObject.
+
+	^ callbackProcess
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> processIsLinked: aProcess [
+	| owningList |
+	<inline: false>
+	<var: #owningList type: #sqInt>
+
+	owningList := objectMemory
+		fetchPointer: MyListIndex
+		ofObject: aProcess.
+	^ (owningList ~= objectMemory nilObject) and: [ owningList ~= 0 ]
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> parkActiveProcessForCallbackLeaveTo: aProcess from: sourceCode [
+	"Save the current callback process state and hand scheduler ownership back to
+	 aProcess without restoring its stack on the current worker thread. This is
+	 used when a detached direct callback returns control to the VM thread that is
+	 waiting in servicePendingGILHandoff."
+	| activeContext sched oldProc |
+
+	statProcessSwitch := statProcessSwitch + 1.
+	sched := self schedulerPointer.
+	oldProc := objectMemory fetchPointer: ActiveProcessIndex ofObject: sched.
+	self recordContextSwitchFrom: oldProc in: sourceCode.
+	activeContext := self snapshotLiveActiveProcessContext.
+	objectMemory storePointer: SuspendedContextIndex ofObject: oldProc withValue: activeContext.
+	objectMemory storePointer: ActiveProcessIndex ofObject: sched withValue: aProcess.
+	objectMemory storePointerUnchecked: MyListIndex ofObject: aProcess withValue: objectMemory nilObject
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> removeProcessFromListIfLinked: aProcess [
+	| owningList |
+	<inline: false>
+	<var: #owningList type: #sqInt>
+
+	owningList := objectMemory
+		fetchPointer: MyListIndex
+		ofObject: aProcess.
+	((owningList ~= objectMemory nilObject) and: [ owningList ~= 0 ]) ifTrue: [
+		self removeProcess: aProcess fromList: owningList ]
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> cleanupDirectCallbackProcessAfterLeave: callbackProcess [
+	| callbackPage suspendedContext |
+	<inline: false>
+	<var: #callbackPage type: #'StackPage *'>
+
+	(callbackProcess isNil or: [ callbackProcess = 0 ]) ifTrue: [ ^ self ].
+
+	self removeProcessFromListIfLinked: callbackProcess.
+
+	suspendedContext := objectMemory
+		fetchPointer: SuspendedContextIndex
+		ofObject: callbackProcess.
+	((objectMemory isContext: suspendedContext)
+		and: [ self isMarriedOrWidowedContext: suspendedContext ]) ifTrue: [
+			self writeBackHeadFramePointers.
+			(self isWidowedContext: suspendedContext) ifTrue: [
+				self error: 'Direct callback process suspended context became widowed' ].
+			callbackPage := stackPages stackPageFor:
+				(self frameOfMarriedContext: suspendedContext).
+			self divorceFramesIn: callbackPage.
+			stackPages freeStackPage: callbackPage ].
+
+	objectMemory
+		storePointerUnchecked: NextLinkIndex
+		ofObject: callbackProcess
+		withValue: objectMemory nilObject.
+	objectMemory
+		storePointerUnchecked: SuspendedContextIndex
+		ofObject: callbackProcess
+		withValue: objectMemory nilObject.
+	objectMemory
+		storePointerUnchecked: MyListIndex
+		ofObject: callbackProcess
+		withValue: objectMemory nilObject
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> shouldKeepDirectGILCallbackAttachedAfterLeave: context [
+	| callbackRestoreProcess |
+	<var: #context type: #'VMGILContext *'>
+	<var: #callbackRestoreProcess type: #sqInt>
+
+	(self gilContextActiveCalloutDepth: context) > 0 ifFalse: [
+		^ false ].
+
+	callbackRestoreProcess := self
+		cCode: 'context->callbackRestoreProcess'
+		inSmalltalk: [ context callbackRestoreProcess ].
+	^ (callbackRestoreProcess isNil)
+		or: [ callbackRestoreProcess = 0
+		or: [ callbackRestoreProcess = objectMemory nilObject ] ]
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> liveActiveProcessContext [
+	| activeContext |
+
+	self writeBackHeadFramePointers.
+	activeContext := self ensureFrameIsMarried: framePointer SP: stackPointer.
+	self updateStateOfSpouseContextForFrame: framePointer WithSP: stackPointer.
+	objectMemory
+		storePointerUnchecked: InstructionPointerIndex
+		ofObject: activeContext
+		withValue: (self contextInstructionPointer: instructionPointer frame: framePointer).
+	^ activeContext
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> snapshotLiveActiveProcessContext [
+
+	^ self snapshotContextChain: self liveActiveProcessContext
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> snapshotContextChain: aContext [
+	| contextToClone cloned sender clonedSender |
+
+	((aContext = 0) or: [ aContext = objectMemory nilObject ]) ifTrue: [ ^ aContext ].
+	contextToClone := aContext.
+	(objectMemory isContext: contextToClone) ifFalse: [
+		(objectMemory isIntegerObject: contextToClone) ifFalse: [ ^ objectMemory nilObject ].
+		contextToClone := self contextForFramePointerSender: contextToClone.
+		(((contextToClone = 0) or: [ contextToClone = objectMemory nilObject ])
+			or: [ (objectMemory isContext: contextToClone) not ])
+			ifTrue: [ ^ objectMemory nilObject ] ].
+
+	cloned := self cloneContext: contextToClone.
+	cloned = 0 ifTrue: [
+		self error: 'Failed to snapshot callback process suspended context' ].
+
+	sender := self instVar: SenderIndex ofContext: contextToClone.
+	((sender = 0) or: [ sender = objectMemory nilObject ]) ifFalse: [
+		clonedSender := self snapshotContextChain: sender.
+		objectMemory
+			storePointerUnchecked: SenderIndex
+			ofObject: cloned
+			withValue: clonedSender ].
+
+	^ cloned
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> contextForFramePointerSender: senderOop [
+	| frame page |
+	<inline: false>
+	<returnTypeC: #sqInt>
+	<var: #frame type: #'char *'>
+	<var: #page type: #'StackPage *'>
+
+	frame := self withoutSmallIntegerTags: senderOop.
+	frame = 0 ifTrue: [ ^ objectMemory nilObject ].
+	(stackPages couldBeFramePointer: frame) ifFalse: [ ^ objectMemory nilObject ].
+	page := stackPages stackPageFor: frame.
+	((stackPages isFree: page) or: [ (self isFrame: frame onPage: page) not ])
+		ifTrue: [ ^ objectMemory nilObject ].
+	^ self ensureFrameIsMarried: frame SP: (self findSPOf: frame on: page)
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> cloneProcess: aProcess withSuspendedContext: aSuspendedContext [
+	| cloned |
+
+	cloned := self
+		cCode: [ objectMemory cloneInOldSpace: aProcess forPinning: false ]
+		inSmalltalk: [ objectMemory cloneInOldSpace: aProcess forPinning: false ].
+	cloned = 0 ifTrue: [
+		self error: 'Failed to clone direct callback process' ].
+
+	objectMemory
+		storePointer: NextLinkIndex
+		ofObject: cloned
+		withValue: objectMemory nilObject.
+	objectMemory
+		storePointer: SuspendedContextIndex
+		ofObject: cloned
+		withValue: aSuspendedContext.
+	objectMemory
+		storePointer: MyListIndex
+		ofObject: cloned
+		withValue: objectMemory nilObject.
+
+	^ cloned
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> snapshotSuspendedContextOfProcess: aProcess [
+	| suspendedContext snapshot |
+
+	suspendedContext := self stableSuspendedContextOfProcess: aProcess.
+	snapshot := self snapshotContextChain: suspendedContext.
+	(objectMemory isContext: snapshot) ifFalse: [
+		self error: 'Direct callback process template did not produce a context snapshot' ].
+	^ snapshot
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> stableSuspendedContextOfProcess: aProcess [
+	| callbackPage suspendedContext |
+	<var: #callbackPage type: #'StackPage *'>
+
+	suspendedContext := objectMemory
+		fetchPointer: SuspendedContextIndex
+		ofObject: aProcess.
+	((objectMemory isContext: suspendedContext)
+		and: [ self isMarriedOrWidowedContext: suspendedContext ]) ifTrue: [
+			self writeBackHeadFramePointers.
+			(self isWidowedContext: suspendedContext) ifTrue: [
+				self error: 'Direct callback process suspended context became widowed' ].
+			callbackPage := stackPages stackPageFor:
+				(self frameOfMarriedContext: suspendedContext).
+			self divorceFramesIn: callbackPage ].
+	^ suspendedContext
 ]
 
 { #category : 'ffi - helpers' }
@@ -4097,7 +5143,295 @@ StackInterpreterPrimitives >> worker_dispatch_callout: worker _: task [
 ]
 
 { #category : 'ffi - helpers' }
-StackInterpreterPrimitives >> worker_task_new: externalFunction _: cif _: parameters _: returnHolder _: semaphoreIndex [
+StackInterpreterPrimitives >> dispatchGILWorkerCallout: worker _: task [
+	<var: #worker type: #'GILWorker *'>
+	<var: #task type: #'WorkerTask *'>
+
+	self
+		cCode: 'gil_worker_dispatch_callout(worker, task)'
+		inSmalltalk: [
+			worker dispatchCallout: task.
+			(task gilContext notNil and: [(self gilContextSessionState: task gilContext) = self gilContextStateDetached ])
+				ifTrue: [
+					self gilContextOwnerState: task gilContext put: 1 ]
+				ifFalse: [
+			(task gilContext notNil and: [(self gilContextOwnerState: task gilContext) = 2])
+				ifTrue: [
+					self gilContextOwnerState: task gilContext put: 4.
+					self gilContextSessionState: task gilContext put: self gilContextStateClosed ]
+				ifFalse: [task gilContext ifNotNil: [
+					self gilContextOwnerState: task gilContext put: 5.
+					self gilContextSessionState: task gilContext put: self gilContextStateBroken ]]] ]
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> dispatchDetachedGILWorkerCallout: worker _: task [
+	<var: #worker type: #'GILWorker *'>
+	<var: #task type: #'WorkerTask *'>
+
+	self
+		cCode: 'gil_worker_dispatch_callout(worker, task)'
+		inSmalltalk: [ worker dispatchCallout: task ]
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> clearGILSynchronizationStateForTask: task [
+	<var: #task type: #'WorkerTask *'>
+
+	self
+		cCode: 'task->queueHandle = 0; task->callbackSemaphore = 0; task->gilContext = 0; task->gilWorker = 0'
+		inSmalltalk: [
+			task
+				queueHandle: 0;
+				callbackSemaphore: 0;
+				gilContext: 0;
+				gilWorker: 0 ]
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> worker_task_new_gil_callout: externalFunction _: cif _: callParameters _: ownedParameterHolders _: returnHolder _: semaphoreIndex [
+	<doNotGenerate>
+
+	^ LibFFIWorkerTask new
+			type: 1;
+			anExternalFunction: externalFunction;
+			cif: cif;
+			callParametersAddress: callParameters;
+			ownedParameterHoldersAddress: ownedParameterHolders;
+			returnHolderAddress: returnHolder;
+			semaphoreIndex: semaphoreIndex;
+			queueHandle: 0;
+			callbackSemaphore: 0;
+			gilContext: 0;
+			gilWorker: 0;
+			yourself
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> worker_task_new_detachable_gil_callout: externalFunction _: cif _: callParameters _: ownedParameterHolders _: returnHolder _: semaphoreIndex [
+	<doNotGenerate>
+
+	^ LibFFIWorkerTask new
+			type: 3;
+			anExternalFunction: externalFunction;
+			cif: cif;
+			callParametersAddress: callParameters;
+			ownedParameterHoldersAddress: ownedParameterHolders;
+			returnHolderAddress: returnHolder;
+			semaphoreIndex: semaphoreIndex;
+			queueHandle: 0;
+			callbackSemaphore: 0;
+			gilContext: 0;
+			gilWorker: 0;
+			yourself
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> worker_task_new_gil_eval [
+	<doNotGenerate>
+
+	^ LibFFIWorkerTask new
+			type: GIL_EVAL;
+			anExternalFunction: 0;
+			cif: 0;
+			callParametersAddress: 0;
+			ownedParameterHoldersAddress: 0;
+			returnHolderAddress: 0;
+			semaphoreIndex: 0;
+			queueHandle: 0;
+			callbackSemaphore: 0;
+			gilContext: 0;
+			gilWorker: 0;
+			yourself
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> newGILContextForTask: task [
+	| context |
+	<returnTypeC: #'VMGILContext *'>
+	<var: #task type: #'WorkerTask *'>
+	<var: #context type: #'VMGILContext *'>
+
+	context := self allocateGILContextForTask: task.
+	self registerGILContext: context.
+	^ context
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> allocateGILContextForTask: task [
+	| context |
+	<returnTypeC: #'VMGILContext *'>
+	<var: #task type: #'WorkerTask *'>
+	<var: #context type: #'VMGILContext *'>
+
+	^ self
+		cCode: [
+			context := self cCoerce: (self calloc: 1 _: (self sizeof: VMGILContext)) to: #'VMGILContext *'.
+			context task: task.
+			context savedPrimFunctionPointer: primitiveFunctionPointer.
+			self saveCStackStateForGILContext: context.
+			context savedNewMethod: newMethod.
+			context detachPolicy: (self gilWorkerCallbackDetachPolicyForTask: task).
+			context ]
+		inSmalltalk: [
+			VMGILContext new
+				task: task;
+				savedPrimFunctionPointer: primitiveFunctionPointer;
+				savedReenterInterpreter: reenterInterpreter;
+				savedNewMethod: newMethod;
+				detachPolicy: (self gilWorkerCallbackDetachPolicyForTask: task);
+				pendingReason: 0;
+				attachCount: 0;
+				sessionState: self gilContextStatePrepared;
+				handoffState: 0;
+				ownerState: 1;
+				yourself ]
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> newInlineGILContextForProcess: aProcess previousContext: previousContext [
+	| context |
+	<returnTypeC: #'VMGILContext *'>
+	<var: #context type: #'VMGILContext *'>
+	<var: #previousContext type: #'VMGILContext *'>
+
+	context := self allocateInlineGILContextForProcess: aProcess previousContext: previousContext.
+	self registerGILContext: context.
+	^ context
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> allocateInlineGILContextForProcess: aProcess previousContext: previousContext [
+	| context |
+	<returnTypeC: #'VMGILContext *'>
+	<var: #context type: #'VMGILContext *'>
+	<var: #previousContext type: #'VMGILContext *'>
+
+	^ self
+		cCode: [
+			context := self cCoerce: (self calloc: 1 _: (self sizeof: VMGILContext)) to: #'VMGILContext *'.
+			context savedPrimFunctionPointer: primitiveFunctionPointer.
+			self saveCStackStateForGILContext: context.
+			context savedNewMethod: newMethod.
+			context savedSuspendedProcess: self activeProcess.
+			context deferredProcess: aProcess.
+			context previousContext: previousContext.
+			context detachPolicy: previousContext detachPolicy.
+			context attachCount: 1.
+			context sessionState: self gilContextStateAttached.
+			context ownerState: 3.
+			context ]
+		inSmalltalk: [
+			VMGILContext new
+				savedPrimFunctionPointer: primitiveFunctionPointer;
+				savedReenterInterpreter: reenterInterpreter;
+				savedNewMethod: newMethod;
+				savedSuspendedProcess: self activeProcess;
+				deferredProcess: aProcess;
+				previousContext: previousContext;
+				detachPolicy: previousContext detachPolicy;
+				pendingReason: 0;
+				attachCount: 1;
+				sessionState: self gilContextStateAttached;
+				handoffState: 0;
+				ownerState: 3;
+				yourself ]
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> publishPendingGILCallout: task [
+	<var: #task type: #'WorkerTask *'>
+	<var: #context type: #'VMGILContext *'>
+	| context |
+
+	context := self newGILContextForTask: task.
+	self failed ifTrue: [ ^ nil ].
+
+	self publishPendingGILHandoffTask: task context: context
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> publishPendingGILEvalForProcess: aProcess task: task [
+	<var: #task type: #'WorkerTask *'>
+	<var: #context type: #'VMGILContext *'>
+	| context |
+
+	context := self newGILContextForTask: task.
+	self failed ifTrue: [ ^ nil ].
+
+	context deferredProcess: aProcess.
+	self publishPendingGILHandoffTask: task context: context
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> releaseGILContext: context [
+	<var: #context type: #'VMGILContext *'>
+
+	self unregisterGILContext: context.
+	self
+		cCode: 'free(context)'
+		inSmalltalk: [ nil ]
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> gilContextOwnerState: context [
+	<var: #context type: #'VMGILContext *'>
+
+	^ self
+		cCode: 'context->ownerState'
+		inSmalltalk: [ context ownerState ]
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> gilContextOwnerState: context put: anInteger [
+	<var: #context type: #'VMGILContext *'>
+	<var: #anInteger type: #'sqInt'>
+
+	^ self
+		cCode: 'context->ownerState = anInteger'
+		inSmalltalk: [ context ownerState: anInteger ]
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> gilContextSessionState: context [
+	<var: #context type: #'VMGILContext *'>
+
+	^ self
+		cCode: 'context->sessionState'
+		inSmalltalk: [ context sessionState ]
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> gilContextSessionState: context put: anInteger [
+	<var: #context type: #'VMGILContext *'>
+	<var: #anInteger type: #'sqInt'>
+
+	^ self
+		cCode: 'context->sessionState = anInteger'
+		inSmalltalk: [ context sessionState: anInteger ]
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> gilContextPendingReason: context [
+	<var: #context type: #'VMGILContext *'>
+
+	^ self
+		cCode: 'context->pendingReason'
+		inSmalltalk: [ context pendingReason ]
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> gilContextPendingReason: context put: anInteger [
+	<var: #context type: #'VMGILContext *'>
+	<var: #anInteger type: #'sqInt'>
+
+	^ self
+		cCode: 'context->pendingReason = anInteger'
+		inSmalltalk: [ context pendingReason: anInteger ]
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> worker_task_new: externalFunction _: cif _: callParameters _: ownedParameterHolders _: returnHolder _: semaphoreIndex [
 	<doNotGenerate>
 	
 	<returnTypeC: #sqInt>
@@ -4105,11 +5439,114 @@ StackInterpreterPrimitives >> worker_task_new: externalFunction _: cif _: parame
 	^ LibFFIWorkerTask new
 			anExternalFunction: externalFunction;
 			cif: cif;
-			parametersAddress: parameters;
+			callParametersAddress: callParameters;
+			ownedParameterHoldersAddress: ownedParameterHolders;
 			returnHolderAddress: returnHolder;
 			semaphoreIndex: semaphoreIndex;
+			queueHandle: 0;
+			callbackSemaphore: 0;
+			gilContext: 0;
+			gilWorker: 0;
 			yourself
 	
+]
+
+{ #category : 'ffi' }
+StackInterpreterPrimitives >> doPrimitiveGILWorkerDeferProcess [
+	| primitiveReceiver deferredProcess task worker activeContext inlineContext |
+	<inline: false>
+	<option: #FEATURE_THREADED_FFI>
+	<var: #task type: #'WorkerTask *'>
+	<var: #worker type: #'GILWorker *'>
+	<var: #activeContext type: #'VMGILContext *'>
+	<var: #inlineContext type: #'VMGILContext *'>
+
+	primitiveReceiver := self stackValue: 1.
+	deferredProcess := self stackValue: 0.
+
+	activeContext := self currentActiveGILContext.
+	(((activeContext notNil and: [ activeContext ~= 0 ])
+		and: [ (self gilContextSessionState: activeContext) = self gilContextStateAttached ])
+		and: [ (self gilContextOwnerState: activeContext) = 3 ]) ifTrue: [
+			inlineContext := self
+				newInlineGILContextForProcess: deferredProcess
+				previousContext: activeContext.
+			self failed ifTrue: [ ^ self primitiveFailFor: PrimErrNoMemory ].
+			(self
+				cCode: 'sigsetjmp(inlineContext->trampoline, 0) == 0'
+				inSmalltalk: [ true ]) ifTrue: [
+					self setCurrentActiveGILContext: inlineContext.
+					self saveCurrentCStackStateForGILContext: inlineContext.
+					self transferTo: deferredProcess from: CSCallbackEnter.
+					self enterSmalltalkExecutive ].
+			self setCurrentActiveGILContext: activeContext.
+			self releaseGILContext: inlineContext.
+			self pop: 2 thenPush: primitiveReceiver.
+			^ self ].
+
+	worker := self getGILWorkerFromAddress: (self getHandler: primitiveReceiver).
+	self failed
+		ifTrue: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+
+	self hasPendingGILHandoff ifTrue:
+		[ ^ self primitiveFailFor: PrimErrInappropriate ].
+
+	task := self worker_task_new_gil_eval.
+	task gilWorker: worker.
+	self publishPendingGILEvalForProcess: deferredProcess task: task.
+	self failed ifTrue: [ ^ self primitiveFailFor: PrimErrNoMemory ].
+
+	self servicePendingGILHandoff.
+	self pop: 2 thenPush: primitiveReceiver
+]
+
+{ #category : 'ffi' }
+StackInterpreterPrimitives >> primitiveLeaveGILWorkerContext [
+	"Final leave from a borrowed GIL worker session.
+	This must not be used for a temporary detach because it restores saved VM
+	state and exits the borrowed session through the trampoline."
+	<export: true>
+	| context suspendedProcess previousContext |
+	<var: #context type: #'VMGILContext *'>
+	<var: #previousContext type: #'VMGILContext *'>
+
+	self cppIf: FEATURE_THREADED_FFI ifTrue: [
+		context := gilActiveContext.
+		(context isNil or: [ context = 0 ]) ifTrue:
+			[ ^ self primitiveFailFor: PrimErrBadReceiver ].
+		(self gilContextSessionState: context) = self gilContextStateAttached ifFalse:
+			[ ^ self primitiveFailFor: PrimErrInappropriate ].
+		(self gilContextAttachCount: context) = 1 ifFalse:
+			[ ^ self primitiveFailFor: PrimErrInappropriate ].
+
+		previousContext := self
+			cCode: 'context->previousContext'
+			inSmalltalk: [ context previousContext ].
+		(previousContext notNil and: [ previousContext ~= 0 ]) ifTrue: [
+			self gilContextAttachCount: context put: 0.
+			self gilContextSessionState: context put: self gilContextStateClosed.
+			suspendedProcess := context savedSuspendedProcess.
+			self transferTo: suspendedProcess from: CSCallbackLeave.
+			self restoreCurrentCStackStateForGILContext: context.
+			newMethod := context savedNewMethod.
+			self restoreCStackStateForGILContext: context.
+			primitiveFunctionPointer := context savedPrimFunctionPointer.
+			self siglong: context trampoline jmp: 1 ].
+
+		self gilContextAttachCount: context put: 0.
+		self gilContextSessionState: context put: self gilContextStateLeaving.
+		suspendedProcess := context savedSuspendedProcess.
+		self transferTo: suspendedProcess from: CSCallbackLeave.
+		self restoreCurrentCStackStateForGILContext: context.
+		newMethod := context savedNewMethod.
+		self restoreCStackStateForGILContext: context.
+		primitiveFunctionPointer := context savedPrimFunctionPointer.
+		self
+			cCode: 'ioVMThread = context->waitingThreadId'
+			inSmalltalk: [ nil ].
+		self siglong: context trampoline jmp: 1.
+	] ifFalse: [
+		self primitiveFailFor: PrimErrUnsupported ]
 ]
 
 { #category : 'ffi - helpers' }

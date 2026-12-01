@@ -86,6 +86,7 @@ static VMErrorCode processMaxOldSpaceSizeOption(const char *argument, VMParamete
 static VMErrorCode processMaxCodeSpaceSizeOption(const char *argument, VMParameters * params);
 static VMErrorCode processEdenSizeOption(const char *argument, VMParameters * params);
 static VMErrorCode processWorkerOption(const char *argument, VMParameters * params);
+static VMErrorCode processGILWorkerOption(const char *argument, VMParameters * params);
 static VMErrorCode processMinPermSpaceSizeOption(const char *argument, VMParameters * params);
 static VMErrorCode processMaxSlotsForNewSpaceAlloc(const char *argument, VMParameters * params);
 static VMErrorCode processStackPageSizeOption(const char *argument, VMParameters * params);
@@ -98,6 +99,7 @@ static const VMParameterSpec vm_parameters_spec[] =
   {.name = "headless", .hasArgument = false, .function = NULL},
 #ifdef PHARO_VM_IN_WORKER_THREAD
   {.name = "worker", .hasArgument = false, .function = processWorkerOption},
+  {.name = "gil-worker", .hasArgument = false, .function = processGILWorkerOption},
 #endif
   {.name = "interactive", .hasArgument = false, .function = NULL}, // For pharo-ui scripts.
   {.name = "vm-display-null", .hasArgument = false, .function = NULL}, // For Smalltalk CI.
@@ -373,6 +375,7 @@ logParameters(const VMParameters* parameters)
 	logDebug("Is default Image: %s", parameters->isDefaultImage ? "yes" : "no");
 	logDebug("Is interactive session: %s", parameters->isInteractiveSession ? "yes" : "no");
 	logDebug("Is in worker mode: %s", parameters->isWorker ? "yes" : "no");
+	logDebug("Uses main thread as GIL worker: %s", parameters->isMainThreadGILWorker ? "yes" : "no");
 
 	logParameterVector("vmParameters", &parameters->vmParameters);
 	logParameterVector("imageParameters", &parameters->imageParameters);
@@ -445,6 +448,7 @@ vm_printUsageTo(FILE *out)
 #endif
 #ifdef PHARO_VM_IN_WORKER_THREAD
 "  --worker                             Run in worker thread (default: false)\n"
+"  --gil-worker                         Run in worker thread and expose main thread as GIL worker (default: false)\n"
 #endif
 "  --logLevel=<level>                   Sets the log level number (ERROR(1), WARN(2), INFO(3), DEBUG(4), TRACE(5))\n"
 "  --version                            Print version information, then exit\n"
@@ -642,6 +646,14 @@ static VMErrorCode
 processWorkerOption(const char* argument, VMParameters * params)
 {
 	params->isWorker = true;
+	return VM_SUCCESS;
+}
+
+static VMErrorCode
+processGILWorkerOption(const char* argument, VMParameters * params)
+{
+	params->isWorker = true;
+	params->isMainThreadGILWorker = true;
 	return VM_SUCCESS;
 }
 
@@ -976,6 +988,7 @@ vm_parameters_init(VMParameters *parameters){
 	parameters->useMMapWhenPossible = false;
 
 	parameters->isWorker = false;
+	parameters->isMainThreadGILWorker = false;
 
 	return VM_SUCCESS;
 }

@@ -1,5 +1,14 @@
 #include "callbacks.h"
+#include "gilWorker.h"
 #include "pharovm/macros.h"
+
+static Runner *runnerFromHandle(void *runnerHandle) {
+    if(gil_worker_is_gil_handle(runnerHandle)) {
+        return (Runner *)gil_worker_inner((GILWorker *)runnerHandle);
+    }
+
+    return (Runner *)runnerHandle;
+}
 
 /* primitiveReadNextWorkerCallback
  *  answers next pending callback
@@ -9,6 +18,29 @@ PrimitiveWithDepth(primitiveReadNextCallback, 1){
     sqInt externalAddress;
 
     address = queue_next_pending_callback();
+
+    if(address) {
+        externalAddress = instantiateClassindexableSize(classExternalAddress(), sizeof(void*));
+        checkFailed();
+
+        writeAddress(externalAddress, address);
+        checkFailed();
+    } else {
+        externalAddress = nilObject();
+    }
+
+    primitiveEndReturn(externalAddress);
+}
+
+/* primitiveReadNextQueuedCallback
+ *  answers next pending queued callback, without consuming the thread-local
+ *  direct-callback stack. Polling drains must use this entry point.
+ */
+PrimitiveWithDepth(primitiveReadNextQueuedCallback, 1){
+    CallbackInvocation *address;
+    sqInt externalAddress;
+
+    address = queue_next_pending_queued_callback();
 
     if(address) {
         externalAddress = instantiateClassindexableSize(classExternalAddress(), sizeof(void*));
@@ -130,7 +162,7 @@ PrimitiveWithDepth(primitiveRegisterCallback, 3){
     runnerInstance = getAttributeOf(receiver, 4);
     checkFailed();
 
-    Runner *runner = (Runner *)getHandler(runnerInstance);
+    Runner *runner = runnerFromHandle(getHandler(runnerInstance));
     checkFailed();
 
     if(runner == NULL){
@@ -191,7 +223,7 @@ PrimitiveWithDepth(primitiveCallbackReturn, 2) {
     runnerInstance = getAttributeOf(callbackInstance, 4);
     checkFailed();
     
-    runner = (Runner *)getHandler(runnerInstance);
+    runner = runnerFromHandle(getHandler(runnerInstance));
     checkFailed();
     
     if(!runner){
@@ -209,7 +241,7 @@ PrimitiveWithDepth(primitiveCallbackReturn, 2) {
 
     // If the returning callback is not the last callback that entered, we cannot return
     // Otherwise this would produce a stack corruption (returning to an older callback erasing/overriding the stack of newer ones)
-    if (callbackInvocation != runner->callbackStack){
+    if (!callback_try_return(callbackInvocation)){
     	primitiveEndReturn(falseObject());
         return;
     }
@@ -218,7 +250,46 @@ PrimitiveWithDepth(primitiveCallbackReturn, 2) {
     //If we are in the samethread runner it does not return, as it uses a sig_longjmp to return to the caller of the callback!
     primitiveEndReturn(trueObject());
     
-    // If the callback was the last one, we need to pop it from the callback stack
-    runner->callbackStack = runner->callbackStack->previous;
     runner->callbackExitFunction(runner, callbackInvocation);
+}
+
+PrimitiveWithDepth(primitivePrepareCallbackReturnWait, 1) {
+    int semaphoreIndex = stackIntegerValue(0);
+    checkFailed();
+    if(semaphoreIndex <= 0) {
+        primitiveFailFor(PrimErrBadArgument);
+        return;
+    }
+    CallbackInvocation *invocation = (CallbackInvocation *)getHandler(getReceiver());
+    checkFailed();
+    if(invocation == NULL) {
+        primitiveFail();
+        return;
+    }
+    primitiveEndReturn(callback_prepare_return_wait(invocation, semaphoreIndex)
+        ? trueObject() : falseObject());
+}
+
+PrimitiveWithDepth(primitiveCancelCallbackReturnWait, 1) {
+    int semaphoreIndex = stackIntegerValue(0);
+    checkFailed();
+    CallbackInvocation *invocation = (CallbackInvocation *)getHandler(getReceiver());
+    checkFailed();
+    if(invocation == NULL) {
+        primitiveFail();
+        return;
+    }
+    callback_cancel_return_wait(invocation, semaphoreIndex);
+    primitiveEnd();
+}
+
+PrimitiveWithDepth(primitiveCallbackInvocationTransportMode, 1) {
+    CallbackInvocation *invocation = (CallbackInvocation *)getHandler(getReceiver());
+    checkFailed();
+    if(invocation == NULL) {
+        primitiveFail();
+        return;
+    }
+    primitiveEndReturn(invocation->transportMode == CALLBACK_TRANSPORT_DIRECT_SIGNAL
+        ? trueObject() : falseObject());
 }

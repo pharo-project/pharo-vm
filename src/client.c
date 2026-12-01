@@ -2,6 +2,7 @@
 #include "pharovm/pharo.h"
 #include "pharovm/pharoClient.h"
 #include "pharovm/fileDialog.h"
+#include "gilWorker.h"
 #include "pharovm/pathUtilities.h"
 
 extern void setMaxStacksToPrint(sqInt anInteger);
@@ -44,14 +45,28 @@ static int runOnWorkerThread(VMParameters *parameters);
 #endif
 
 EXPORT(sqInt) runMainThreadWorker();
+EXPORT(int) runMainThreadGILWorker();
 
 EXPORT(int) vmRunOnWorkerThread = 0;
+EXPORT(int) vmHasMainThreadGILWorker = 0;
 
 //TODO: All this should be concentrated in an unique vm parameters structure.
 EXPORT(int)
 isVMRunOnWorkerThread(void)
 {
     return vmRunOnWorkerThread;
+}
+
+EXPORT(int)
+hasVMMainThreadGILWorker(void)
+{
+    return vmHasMainThreadGILWorker;
+}
+
+EXPORT(int)
+getVMGILCallbackDetachPolicy(void)
+{
+	return GIL_CALLBACK_DETACH_IMMEDIATE;
 }
 
 EXPORT(int) vm_init(VMParameters* parameters)
@@ -157,11 +172,13 @@ vm_main_with_parameters(VMParameters *parameters)
 
 #ifdef PHARO_VM_IN_WORKER_THREAD
     vmRunOnWorkerThread = parameters->isWorker;
+    vmHasMainThreadGILWorker = parameters->isMainThreadGILWorker;
 
     return vmRunOnWorkerThread
         ? runOnWorkerThread(parameters)
         : runOnMainThread(parameters);
 #else
+	vmHasMainThreadGILWorker = 0;
 	return runOnMainThread(parameters);
 #endif
 }
@@ -283,6 +300,11 @@ runOnWorkerThread(VMParameters *parameters)
         exit(-1);
     }
 
+    if(parameters->isMainThreadGILWorker && !initializeMainThreadGILWorker()) {
+        perror("Initializing main-thread GIL worker");
+        exit(-1);
+    }
+
     if(pthread_create(&thread_id, &tattr, runVMThread, parameters)){
         perror("Spawning the VM thread");
         exit(-1);
@@ -290,6 +312,8 @@ runOnWorkerThread(VMParameters *parameters)
 
     pthread_detach(thread_id);
 
-    return runMainThreadWorker();
+    return parameters->isMainThreadGILWorker
+        ? runMainThreadGILWorker()
+        : runMainThreadWorker();
 }
 #endif // PHARO_VM_IN_WORKER_THREAD

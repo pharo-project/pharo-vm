@@ -3,7 +3,10 @@ Class {
 	#superclass : 'StackInterpreterSimulatorLSB',
 	#instVars : [
 		'interpreteBlock',
-		'allocatedElements'
+		'allocatedElements',
+		'platformSemaphoreSignalBlock',
+		'platformSemaphoreWaitBlock',
+		'waitForPendingGILHandoffProgressBlock'
 	],
 	#category : 'VMMakerTests',
 	#package : 'VMMakerTests'
@@ -60,4 +63,46 @@ VMTestMockInterpreter >> interpreteBlock: anObject [
 VMTestMockInterpreter >> malloc: aSize [
 
 	^ allocatedElements add: (super malloc: aSize)
+]
+
+{ #category : 'accessing' }
+VMTestMockInterpreter >> platformSemaphoreSignalBlock: aBlock [
+
+	platformSemaphoreSignalBlock := aBlock
+]
+
+{ #category : 'accessing' }
+VMTestMockInterpreter >> platformSemaphoreWaitBlock: aBlock [
+
+	platformSemaphoreWaitBlock := aBlock
+]
+
+{ #category : 'process primitive support' }
+VMTestMockInterpreter >> signalPlatformSemaphore: semaphore [
+
+	platformSemaphoreSignalBlock ifNotNil: [
+		^ platformSemaphoreSignalBlock value: semaphore ].
+	^ super signalPlatformSemaphore: semaphore
+]
+
+{ #category : 'process primitive support' }
+VMTestMockInterpreter >> waitOnPlatformSemaphore: semaphore [
+
+	platformSemaphoreWaitBlock ifNotNil: [
+		^ platformSemaphoreWaitBlock value: semaphore ].
+	^ super waitOnPlatformSemaphore: semaphore
+]
+
+{ #category : 'accessing' }
+VMTestMockInterpreter >> waitForPendingGILHandoffProgressBlock: aBlock [
+
+	waitForPendingGILHandoffProgressBlock := aBlock
+]
+
+{ #category : 'process primitive support' }
+VMTestMockInterpreter >> waitForPendingGILHandoffProgress [
+
+	waitForPendingGILHandoffProgressBlock
+		ifNotNil: [ ^ waitForPendingGILHandoffProgressBlock value ].
+	^ super waitForPendingGILHandoffProgress
 ]

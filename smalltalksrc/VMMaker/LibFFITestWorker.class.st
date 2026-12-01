@@ -2,7 +2,8 @@ Class {
 	#name : 'LibFFITestWorker',
 	#superclass : 'Object',
 	#instVars : [
-		'tasks'
+		'tasks',
+		'dispatchBehavior'
 	],
 	#category : 'VMMaker-FFI',
 	#package : 'VMMaker',
@@ -17,13 +18,25 @@ LibFFITestWorker >> asInteger [
 { #category : 'clearing' }
 LibFFITestWorker >> clear [
 	
-	tasks removeAll
+	tasks removeAll.
+	dispatchBehavior := nil
 ]
 
 { #category : 'as yet unclassified' }
 LibFFITestWorker >> dispatchCallout: aLibFFITestWorkerTask [ 
 
-	tasks add: aLibFFITestWorkerTask
+	tasks add: aLibFFITestWorkerTask.
+	dispatchBehavior ifNotNil: [ dispatchBehavior value: aLibFFITestWorkerTask ]
+]
+
+{ #category : 'accessing' }
+LibFFITestWorker >> dispatchBehavior [
+	^ dispatchBehavior
+]
+
+{ #category : 'accessing' }
+LibFFITestWorker >> dispatchBehavior: aBlockClosure [
+	dispatchBehavior := aBlockClosure
 ]
 
 { #category : 'as yet unclassified' }

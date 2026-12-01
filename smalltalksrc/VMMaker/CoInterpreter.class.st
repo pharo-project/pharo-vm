@@ -449,7 +449,7 @@ CoInterpreter >> accessorDepthForPrimitiveIndex: primIndex [
 { #category : 'message sending' }
 CoInterpreter >> activateCoggedNewMethod: inInterpreter [
 	"Activate newMethod when newMethod has been cogged, i.e. create a machine-code frame and (re)enter machine-code."
-	| methodHeader cogMethod rcvr numTemps switched |
+	| methodHeader cogMethod rcvr numTemps switched wasDeferring |
 	<var: #cogMethod type: #'CogMethod *'>
 
 	methodHeader := self rawHeaderOf: newMethod.
@@ -492,14 +492,17 @@ CoInterpreter >> activateCoggedNewMethod: inInterpreter [
 		 self callEnilopmart: #ceEnterCogCodePopReceiverReg.
 		 self unreachable].
 	instructionPointer := self pointerForOop: cogMethod asInteger + cogMethod stackCheckOffset.
+	"Defer a pending GIL handoff: disallow it during method activation."
+	wasDeferring := deferGILHandoff.
+	deferGILHandoff := 1.
 	switched := self handleStackOverflowOrEventAllowContextSwitch: (self canContextSwitchIfActivating: newMethod header: methodHeader).
+	deferGILHandoff := wasDeferring.
 	self returnToExecutive: inInterpreter postContextSwitch: switched
 ]
 
 { #category : 'control primitives' }
 CoInterpreter >> activateNewFullClosure: blockClosure method: theMethod numArgs: numArgs mayContextSwitch: mayContextSwitch [
 	"Similar to activateNewMethod but for Closure and newMethod."
-
 	<inline: true>
 	<returnTypeC: #void>
 	| numCopied methodHeader inInterpreter |
@@ -564,7 +567,7 @@ CoInterpreter >> activateNewFullClosure: blockClosure method: theMethod numArgs:
 { #category : 'message sending' }
 CoInterpreter >> activateNewMethod [
 
-	| methodHeader inInterpreter switched |
+	| methodHeader inInterpreter switched wasDeferring |
 	"Eagerly compile it if appropriate so that doits are fast."
 	methodHeader := self rawHeaderOf: newMethod.
 	inInterpreter := self isInstructionPointerInInterpreter:
@@ -579,13 +582,17 @@ CoInterpreter >> activateNewMethod [
 			^ self activateCoggedNewMethod: inInterpreter]
 		ifFalse: [ self activateNewMethodInterpreted ].
 
-	"Now check for stack overflow or an event (interrupt, must scavenge, etc)."
+	"Now check for stack overflow or an event (interrupt, must scavenge, etc).
+	 Defer a pending GIL handoff: disallow it during method activation."
 	switched := true.
 	stackPointer < stackLimit ifTrue: [
+		wasDeferring := deferGILHandoff.
+		deferGILHandoff := 1.
 		switched := self handleStackOverflowOrEventAllowContextSwitch:
 			            (self
 				             canContextSwitchIfActivating: newMethod
-				             header: methodHeader) ].
+				             header: methodHeader).
+		deferGILHandoff := wasDeferring ].
 	self returnToExecutive: inInterpreter postContextSwitch: switched
 ]
 
@@ -4571,6 +4578,17 @@ CoInterpreter >> restoreCStackStateForCallbackContext: vmCallbackContext [
 	super restoreCStackStateForCallbackContext: vmCallbackContext
 ]
 
+
+{ #category : 'callback support' }
+CoInterpreter >> restoreCurrentCStackStateForGILContext: vmGILContext [
+	<var: #vmGILContext type: #'VMGILContext *'>
+	cogit
+		setCStackPointer: vmGILContext savedCStackPointer;
+		setCFramePointer: vmGILContext savedCFramePointer.
+
+	super restoreCurrentCStackStateForGILContext: vmGILContext
+]
+
 { #category : 'enilopmarts' }
 CoInterpreter >> return: returnValue toExecutive: inInterpreter [
 	"We have made a context switch, either when interpreting or from machine code.
@@ -4740,6 +4758,15 @@ CoInterpreter >> savedInstructioPointerLocation: theFP [
 		   (self iframeSavedIP: theFP) = 0 ])
 		  ifTrue: [ super savedInstructioPointerLocation: theFP ]
 		  ifFalse: [ theFP + FoxIFSavedIP ]
+]
+
+{ #category : 'callback support' }
+CoInterpreter >> saveCurrentCStackStateForGILContext: vmGILContext [
+	<var: #vmGILContext type: #'VMGILContext *'>
+	vmGILContext
+		savedCStackPointer: cogit getCStackPointer;
+		savedCFramePointer: cogit getCFramePointer.
+	super saveCurrentCStackStateForGILContext: vmGILContext
 ]
 
 { #category : 'cog jit support' }

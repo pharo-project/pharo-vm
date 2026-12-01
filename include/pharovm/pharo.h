@@ -76,6 +76,8 @@ void *getHandler(sqInt anExternalObject);
 void *readAddress(sqInt anExternalAddress);
 
 EXPORT(int) isVMRunOnWorkerThread();
+EXPORT(int) hasVMMainThreadGILWorker();
+EXPORT(int) getVMGILCallbackDetachPolicy();
 void setMaxStacksToPrint(sqInt anInteger);
 
 #define allocateMemoryBaseAddress(desiredSize, baseAddress) sqAllocateMemory(desiredSize, desiredSize, baseAddress)

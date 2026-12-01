@@ -1,4 +1,6 @@
 #include "worker.h"
+#include "gilWorker.h"
+#include "pharovm/pharo.h"
 #include "pharovm/macros.h"
 
 /* primitiveCreateWorker
@@ -27,6 +29,194 @@ PrimitiveWithDepth(primitiveCreateWorker, 2) {
     primitiveEnd();
 }
 
+PrimitiveWithDepth(primitiveCreateGILWorker, 2) {
+    GILWorker *worker;
+    sqInt receiver;
+
+    receiver = getReceiver();
+    checkFailed();
+
+    worker = gil_worker_new();
+
+    if(worker == NULL){
+    	failed();
+    	return;
+    }
+
+    setHandler(receiver, worker);
+    checkFailed();
+
+    primitiveEnd();
+}
+
+PrimitiveWithDepth(primitiveSetWorkerName, 2) {
+    sqInt receiver;
+    sqInt nameOop;
+    sqInt nameSize;
+    char *nameBytes;
+    char *nameBuffer;
+    Worker *worker;
+
+    nameOop = stackObjectValue(0);
+    checkFailed();
+
+    if(!isKindOfClass(nameOop, classString())){
+        primitiveFail();
+        return;
+    }
+
+    nameSize = slotSizeOf(nameOop);
+    nameBytes = (char *)firstIndexableField(nameOop);
+    nameBuffer = (char *)calloc(nameSize + 1, sizeof(char));
+    if(nameBuffer == NULL) {
+        primitiveFail();
+        return;
+    }
+
+    memcpy(nameBuffer, nameBytes, nameSize);
+    nameBuffer[nameSize] = '\0';
+
+    receiver = getReceiver();
+    checkFailed();
+
+    worker = (Worker *)getHandler(receiver);
+    checkFailed();
+
+    worker_set_name(worker, nameBuffer);
+    free(nameBuffer);
+
+    primitiveEnd();
+}
+
+PrimitiveWithDepth(primitiveSetGILWorkerName, 2) {
+    sqInt receiver;
+    sqInt nameOop;
+    sqInt nameSize;
+    char *nameBytes;
+    char *nameBuffer;
+    GILWorker *worker;
+
+    nameOop = stackObjectValue(0);
+    checkFailed();
+
+    if(!isKindOfClass(nameOop, classString())){
+        primitiveFail();
+        return;
+    }
+
+    nameSize = slotSizeOf(nameOop);
+    nameBytes = (char *)firstIndexableField(nameOop);
+    nameBuffer = (char *)calloc(nameSize + 1, sizeof(char));
+    if(nameBuffer == NULL) {
+        primitiveFail();
+        return;
+    }
+
+    memcpy(nameBuffer, nameBytes, nameSize);
+    nameBuffer[nameSize] = '\0';
+
+    receiver = getReceiver();
+    checkFailed();
+
+    worker = (GILWorker *)getHandler(receiver);
+    checkFailed();
+
+    gil_worker_set_name(worker, nameBuffer);
+    free(nameBuffer);
+
+    primitiveEnd();
+}
+
+PrimitiveWithDepth(primitiveGetGILWorkerInnerAddress, 1) {
+    sqInt receiver;
+    GILWorker *worker;
+    Worker *innerWorker;
+    sqInt externalAddress;
+
+    receiver = getReceiver();
+    checkFailed();
+
+    worker = (GILWorker *)getHandler(receiver);
+    checkFailed();
+
+    innerWorker = gil_worker_inner(worker);
+    if(innerWorker == NULL) {
+        primitiveFail();
+        return;
+    }
+
+    externalAddress = instantiateClassindexableSize(classExternalAddress(), sizeof(void*));
+    checkFailed();
+
+    writeAddress(externalAddress, innerWorker);
+    checkFailed();
+
+    primitiveEndReturn(externalAddress);
+}
+
+PrimitiveWithDepth(primitiveIsGILWorker, 1) {
+    sqInt receiver;
+    void *worker;
+
+    receiver = getReceiver();
+    checkFailed();
+
+    worker = getHandler(receiver);
+    checkFailed();
+
+    primitiveEndReturn(gil_worker_is_gil_handle(worker) ? trueObject() : falseObject());
+}
+
+PrimitiveWithDepth(primitiveGetGILWorkerCallbackDetachPolicy, 1) {
+    sqInt receiver;
+    GILWorker *worker;
+
+    receiver = getReceiver();
+    checkFailed();
+
+    worker = (GILWorker *)getHandler(receiver);
+    checkFailed();
+
+    primitiveEndReturn(integerObjectOf(gil_worker_callback_detach_policy(worker)));
+}
+
+PrimitiveWithDepth(primitiveSetGILWorkerCallbackDetachPolicy, 2) {
+    sqInt receiver;
+    sqInt policy;
+    GILWorker *worker;
+
+    policy = stackIntegerValue(0);
+    checkFailed();
+
+    receiver = getReceiver();
+    checkFailed();
+
+    worker = (GILWorker *)getHandler(receiver);
+    checkFailed();
+
+    if(!gil_worker_set_callback_detach_policy(worker, policy)) {
+        primitiveFail();
+        return;
+    }
+
+    primitiveEnd();
+}
+
+PrimitiveWithDepth(primitiveGetActivatePendingGILWorkerDetachInnerAddress, 1) {
+    sqInt externalAddress;
+
+    getReceiver();
+    checkFailed();
+
+    externalAddress = instantiateClassindexableSize(classExternalAddress(), sizeof(void*));
+    checkFailed();
+
+    writeAddress(externalAddress, worker_activate_pending_gil_detach_callback);
+    checkFailed();
+
+    primitiveEndReturn(externalAddress);
+}
+
 /* primitiveCreateWorker
  *   release the worker and store NULL in the external address that exists in the worker instance.
  *
@@ -44,6 +234,24 @@ PrimitiveWithDepth(primitiveReleaseWorker, 2) {
     checkFailed();
 
     worker_release(worker);
+
+    setHandler(receiver, NULL);
+    checkFailed();
+
+    primitiveEnd();
+}
+
+PrimitiveWithDepth(primitiveReleaseGILWorker, 2) {
+    GILWorker *worker;
+    sqInt receiver;
+
+    receiver = getReceiver();
+    checkFailed();
+
+    worker = (GILWorker *)getHandler(receiver);
+    checkFailed();
+
+    gil_worker_release(worker);
 
     setHandler(receiver, NULL);
     checkFailed();
@@ -72,11 +280,11 @@ PrimitiveWithDepth(primitiveReleaseWorker, 2) {
 PrimitiveWithDepth(primitivePerformWorkerCall, 2) {
     void *cif;
     void *externalFunction;
-    void *parameters;
+    void *callParameters;
     void *returnHolder;
     sqInt semaphoreIndex;
     WorkerTask *task;
-    Worker *worker;
+    void *workerHandle;
     sqInt receiver;
 
     semaphoreIndex = stackIntegerValue(PARAM_SEMAPHORE_INDEX);
@@ -85,7 +293,7 @@ PrimitiveWithDepth(primitivePerformWorkerCall, 2) {
     returnHolder = readAddress(stackValue(PARAM_RETURN_HOLDER));
     checkFailed();
 
-    parameters = readAddress(stackValue(PARAM_ARGUMENTS));
+    callParameters = readAddress(stackValue(PARAM_ARGUMENTS));
     checkFailed();
 
     externalFunction = getHandler(stackValue(PARAM_EXTERNAL_FUNCTION));
@@ -98,15 +306,25 @@ PrimitiveWithDepth(primitivePerformWorkerCall, 2) {
     receiver = getReceiver();
     checkFailed();
 
-    worker = (Worker *)getHandler(receiver);
+    workerHandle = getHandler(receiver);
     checkFailed();
 
-    task = worker_task_new(externalFunction, cif, parameters, returnHolder, semaphoreIndex);
+    task = worker_task_new(externalFunction, cif, callParameters, callParameters, returnHolder, semaphoreIndex);
     checkFailed();
 
-    worker_dispatch_callout(worker, task);
+    if(gil_worker_is_gil_handle(workerHandle)) {
+        gil_worker_dispatch_callout((GILWorker *)workerHandle, task);
+    } else {
+        worker_dispatch_callout((Worker *)workerHandle, task);
+    }
     checkFailed();
 
     primitiveEnd();
 }
 
+PrimitiveWithDepth(primitiveHasMainThreadGILWorker, 1) {
+    sqInt result;
+
+    result = hasVMMainThreadGILWorker() ? trueObject() : falseObject();
+    primitiveEndReturn(result);
+}

@@ -32,7 +32,11 @@ void sameThreadCallbackEnter(struct _Runner* runner, struct _CallbackInvocation*
 
 	VMCallbackContext *vmcc;
 
-	vmcc = malloc(sizeof(VMCallbackContext));
+	vmcc = calloc(1, sizeof(VMCallbackContext));
+	if(vmcc == NULL) {
+		error("Could not allocate same-thread callback context");
+		abort();
+	}
 
 	callback->payload = vmcc;
 

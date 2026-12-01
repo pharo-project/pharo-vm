@@ -462,6 +462,7 @@ if(${FEATURE_FFI})
     if (${FEATURE_THREADED_FFI})
         list(APPEND SUPPORT_SOURCES
             ${CMAKE_CURRENT_SOURCE_DIR}/src/ffi/pThreadedFFI.c
+            ${CMAKE_CURRENT_SOURCE_DIR}/src/ffi/worker/gilWorker.c
             ${CMAKE_CURRENT_SOURCE_DIR}/src/ffi/worker/worker.c
             ${CMAKE_CURRENT_SOURCE_DIR}/src/ffi/worker/workerPrimitives.c
             ${CMAKE_CURRENT_SOURCE_DIR}/src/ffi/worker/workerTask.c
@@ -539,6 +540,7 @@ add_required_libs_per_platform()
 include(cmake/plugins.cmake)
 
 add_subdirectory(ffiTestLibrary ${CMAKE_CURRENT_BINARY_DIR}/build/ffiTestLibrary)
+add_subdirectory(gtk4 ${CMAKE_CURRENT_BINARY_DIR}/build/gtk4)
 
 # Handling Third party dependencies
 add_third_party_dependencies_per_platform()

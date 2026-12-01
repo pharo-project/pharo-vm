@@ -8,6 +8,17 @@ Class {
 		'floatregargsp',
 		'savedCStackPointer',
 		'savedCFramePointer',
+		'savedProcess',
+		'savedVMThreadId',
+		'activeGILContext',
+		'previousGILContext',
+		'savedCallbackProcess',
+		'savedCallbackSuspendedContext',
+		'savedCallbackNewMethod',
+		'interruptedProcessWasScheduled',
+		'interruptedProcessHasNativeContinuation',
+		'callbackSchedulingEnabled',
+		'previousCallbackContext',
 		'rvs',
 		'savedPrimFunctionPointer',
 		'trampoline',
@@ -31,9 +42,20 @@ VMCallbackContext class >> instVarNamesAndTypesForTranslationDo: aBinaryBlock [
 						['stackp']				-> [#'sqIntptr_t *'].
 						['intregargsp']			-> [#'sqIntptr_t *'].
 						['floatregargsp']		-> [#'double *'].
+						['savedProcess']			-> [#sqInt].
+						['savedVMThreadId']		-> [#sqOSThread].
+						['activeGILContext']		-> [#'void *'].
+						['previousGILContext']	-> [#'void *'].
+						['savedCallbackProcess']	-> [#sqInt].
+						['savedCallbackSuspendedContext'] -> [#sqInt].
+						['savedCallbackNewMethod'] -> [#sqInt].
+						['interruptedProcessWasScheduled'] -> [#sqInt].
+						['interruptedProcessHasNativeContinuation'] -> [#sqInt].
+						['callbackSchedulingEnabled'] -> [#sqInt].
+						['previousCallbackContext'] -> [#'struct _VMCallbackContext *'].
 						['rvs']					-> [
-							'union {
-								sqIntptr_t valword;
+								'union {
+									sqIntptr_t valword;
 								struct { int low, high; } valleint64;
 								struct { int high, low; } valbeint64;
 								double valflt64;
@@ -138,6 +160,136 @@ VMCallbackContext >> savedCStackPointer: anObject [
 	"Set the value of savedCStackPointer"
 
 	^savedCStackPointer := anObject
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> savedProcess [
+	"Answer the value of savedProcess"
+
+	^ savedProcess
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> savedProcess: anObject [
+	"Set the value of savedProcess"
+
+	^ savedProcess := anObject
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> savedVMThreadId [
+	"Answer the value of savedVMThreadId"
+
+	^ savedVMThreadId
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> savedVMThreadId: anObject [
+	"Set the value of savedVMThreadId"
+
+	^ savedVMThreadId := anObject
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> activeGILContext [
+	^ activeGILContext
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> activeGILContext: anObject [
+	^ activeGILContext := anObject
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> previousGILContext [
+	^ previousGILContext
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> previousGILContext: anObject [
+	^ previousGILContext := anObject
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> savedCallbackProcess [
+	"Answer the value of savedCallbackProcess"
+
+	^ savedCallbackProcess
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> savedCallbackProcess: anObject [
+	"Set the value of savedCallbackProcess"
+
+	^ savedCallbackProcess := anObject
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> savedCallbackSuspendedContext [
+	"Answer the value of savedCallbackSuspendedContext"
+
+	^ savedCallbackSuspendedContext
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> savedCallbackSuspendedContext: anObject [
+	"Set the value of savedCallbackSuspendedContext"
+
+	^ savedCallbackSuspendedContext := anObject
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> previousCallbackContext [
+	"Answer the value of previousCallbackContext"
+
+	^ previousCallbackContext
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> savedCallbackNewMethod [
+	^ savedCallbackNewMethod
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> interruptedProcessHasNativeContinuation [
+	^ interruptedProcessHasNativeContinuation
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> interruptedProcessHasNativeContinuation: anInteger [
+	interruptedProcessHasNativeContinuation := anInteger
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> callbackSchedulingEnabled [
+	^ callbackSchedulingEnabled
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> callbackSchedulingEnabled: anInteger [
+	callbackSchedulingEnabled := anInteger
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> savedCallbackNewMethod: anObject [
+	^ savedCallbackNewMethod := anObject
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> interruptedProcessWasScheduled [
+	^ interruptedProcessWasScheduled ifNil: [ 0 ]
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> interruptedProcessWasScheduled: anInteger [
+	^ interruptedProcessWasScheduled := anInteger
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> previousCallbackContext: anObject [
+	"Set the value of previousCallbackContext"
+
+	^ previousCallbackContext := anObject
 ]
 
 { #category : 'accessing' }

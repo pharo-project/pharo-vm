@@ -3,28 +3,37 @@
 
 #include <ffi.h>
 
-#include "callbacks.h"
+typedef struct _CallbackInvocation CallbackInvocation;
 
 typedef enum {
     CALLOUT,
+    GIL_CALLOUT,
+    GIL_EVAL,
+    GIL_DETACHABLE_CALLOUT,
     CALLBACK_RETURN,
 	WORKER_RELEASE
 } WorkerTaskType;
 
-typedef struct {
+typedef struct __WorkerTask {
     WorkerTaskType type;
     void *anExternalFunction;
     ffi_cif *cif;
-    void *parametersAddress;
+    void *callParametersAddress;
+    void *ownedParameterHoldersAddress;
     void *returnHolderAddress;
     int semaphoreIndex;
     void *queueHandle; //NULL unless useQueue == QUEUE_REGISTERED
 
     //This semaphore is only used if the callback invocation is coming from a thread different than the worker thread
     void *callbackSemaphore;
+    void *gilContext;
+    void *gilWorker;
 } WorkerTask;
 
-WorkerTask *worker_task_new(void *externalFunction, ffi_cif *cif, void *parameters, void *returnHolder, int semaphoreIndex);
+WorkerTask *worker_task_new(void *externalFunction, ffi_cif *cif, void *callParameters, void *ownedParameterHolders, void *returnHolder, int semaphoreIndex);
+WorkerTask *worker_task_new_gil_callout(void *externalFunction, ffi_cif *cif, void *callParameters, void *ownedParameterHolders, void *returnHolder, int semaphoreIndex);
+WorkerTask *worker_task_new_gil_eval(void);
+WorkerTask *worker_task_new_detachable_gil_callout(void *externalFunction, ffi_cif *cif, void *callParameters, void *ownedParameterHolders, void *returnHolder, int semaphoreIndex);
 WorkerTask *worker_task_new_callback(CallbackInvocation* invocation);
 
 /*

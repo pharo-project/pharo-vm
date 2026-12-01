@@ -31,6 +31,9 @@ typedef struct VMParameters_
 	/// Does the VM run in a worker?
 	bool isWorker;
 
+	/// When running the VM in a worker thread, should the main thread be exposed as a GIL worker?
+	bool isMainThreadGILWorker;
+
 	//The number of smalltalk frames to print in a process dump, (0 to print all).
 	int maxStackFramesToPrint;
 

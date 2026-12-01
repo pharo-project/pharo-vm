@@ -27,7 +27,7 @@ VMFFIWorkerArgumentMarshallingTest >> doTestFuntionWithArgumentType: argumentTyp
 
 	"Extracting the value stored in the task"
 	task := worker tasks at: 1.
-	savedValue := argumentType marshallToSmalltalk: (task parametersAddress at: 0).
+	savedValue := argumentType marshallToSmalltalk: (task callParametersAddress at: 0).
 
 	"The stored value in the worker task should be the expected"
 	self assert: savedValue equals: expectedValue
@@ -128,5 +128,5 @@ VMFFIWorkerArgumentMarshallingTest >> testCalloutWithoutArgumentsMarshallsCorrec
 	task := worker tasks at: 1.
 
 	self assert: task returnHolderAddress equals: nil.
-	self assert: task parametersAddress equals: nil.	
+	self assert: task callParametersAddress equals: nil.	
 ]

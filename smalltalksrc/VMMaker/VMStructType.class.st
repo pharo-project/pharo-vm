@@ -402,6 +402,14 @@ VMStructType >> logWarn: aFormat withArgs: args [
 	(aFormat printf: args) traceCr
 ]
 
+{ #category : 'debug support' }
+VMStructType >> asInteger [
+
+	<doNotGenerate>
+
+	^ self identityHash
+]
+
 { #category : 'printing' }
 VMStructType >> printOn: aStream [
 	"A hook to allow subclasses to print their state if useful."

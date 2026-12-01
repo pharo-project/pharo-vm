@@ -2,6 +2,8 @@ Class {
 	#name : 'LibFFIConstants',
 	#superclass : 'SharedPool',
 	#classVars : [
+		'CALLBACK_RETURN',
+		'CALLOUT',
 		'FFI_TYPE_DOUBLE',
 		'FFI_TYPE_FLOAT',
 		'FFI_TYPE_INT',
@@ -17,6 +19,7 @@ Class {
 		'FFI_TYPE_UINT64',
 		'FFI_TYPE_UINT8',
 		'FFI_TYPE_VOID',
+		'GIL_EVAL',
 		'INT16_MAX',
 		'INT16_MIN',
 		'INT32_MAX',
@@ -25,10 +28,12 @@ Class {
 		'INT64_MIN',
 		'INT8_MAX',
 		'INT8_MIN',
+		'GIL_CALLOUT',
 		'UINT16_MAX',
 		'UINT32_MAX',
 		'UINT64_MAX',
-		'UINT8_MAX'
+		'UINT8_MAX',
+		'WORKER_RELEASE'
 	],
 	#category : 'VMMaker-FFI',
 	#package : 'VMMaker',
@@ -58,6 +63,12 @@ LibFFIConstants class >> initialize [
 	FFI_TYPE_STRUCT := 13.
 
 	FFI_TYPE_POINTER := 14.
+
+	CALLOUT := 0.
+	GIL_CALLOUT := 1.
+	GIL_EVAL := 2.
+	CALLBACK_RETURN := 3.
+	WORKER_RELEASE := 4.
 	
 
 	"Max ranges as defined in stdint.h"

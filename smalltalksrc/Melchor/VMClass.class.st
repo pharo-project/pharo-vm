@@ -703,6 +703,22 @@ VMClass >> logDebug: aFormat _: aParameter [
 	(aFormat printf: { aParameter }) traceCr
 ]
 
+{ #category : 'logging' }
+VMClass >> logDebug: aFormat _: arg1 _: arg2 [
+
+	<doNotGenerate>
+
+	(aFormat printf: { arg1 . arg2 }) traceCr
+]
+
+{ #category : 'logging' }
+VMClass >> logDebug: aFormat _: arg1 _: arg2 _: arg3 [
+
+	<doNotGenerate>
+
+	(aFormat printf: { arg1 . arg2 . arg3 }) traceCr
+]
+
 { #category : 'debug support' }
 VMClass >> logError: aMessage [
 	

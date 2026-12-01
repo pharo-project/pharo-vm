@@ -144,5 +144,5 @@ VMFFIWorkerCalloutTest >> testPrimitiveWorkerCalloutWithoutParametersHasNilAsPar
 
 	self doWorkerCallWithArguments: {} ofTypes: {}.
 
-	self assert: interpreter libFFI testWorker tasks first parametersAddress isNil
+	self assert: interpreter libFFI testWorker tasks first callParametersAddress isNil
 ]

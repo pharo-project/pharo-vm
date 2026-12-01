@@ -50,18 +50,26 @@ TSQueue *threadsafe_queue_new(Semaphore *semaphore) {
  *  Fails if pointer is invalid
  **/
 void threadsafe_queue_free(TSQueue *queue) {
-	Semaphore *mutex = queue->mutex;
-	platform_semaphore_wait(mutex);
+	if (queue == NULL)
+		return;
+
+	platform_semaphore_wait(queue->mutex);
+
 	TSQueueNode *node = queue->first;
-	TSQueueNode *next_node = node;
+	queue->first = NULL;
+	queue->last = NULL;
+
+	platform_semaphore_signal(queue->mutex);
+
 	while (node) {
-		next_node = node->next;
+		TSQueueNode *next_node = node->next;
 		free(node);
 		node = next_node;
 	}
-	free(queue);
-	platform_semaphore_signal(mutex);
+
 	//TODO: shouldn't we free the mutex here? if so, we should check if the mutex is alive after every wait
+
+	free(queue);
 }
 
 /**
@@ -111,27 +119,80 @@ void threadsafe_queue_put(TSQueue *queue, void *element) {
  *  Frees the node and returns the element stored in it
  **/
 void *threadsafe_queue_take(TSQueue *queue) {
-	//Block until the queue has elements
-	if (queue->semaphore->wait(queue->semaphore) != 0){
+	if (queue->semaphore->wait(queue->semaphore) != 0) {
 		perror("Failed semaphore wait on thread safe queue");
 		return NULL;
 	}
 
-	TSQueueNode *node = queue->first;
+	platform_semaphore_wait(queue->mutex);
 
-	if(node == NULL)
+	TSQueueNode *node = queue->first;
+	if (node == NULL) {
+		platform_semaphore_signal(queue->mutex);
+		perror("Queue semaphore/signaled state is inconsistent");
 		return NULL;
+	}
+
+	queue->first = node->next;
+	if (queue->first == NULL) {
+		queue->last = NULL;
+	}
+
+	platform_semaphore_signal(queue->mutex);
 
 	void *element = node->element;
+	free(node);
+	return element;
+}
+
+/**
+ *  Take the first element from the thread safe queue without waiting.
+ *  Returns NULL when the queue is empty.
+ *
+ *  This is the polling variant of threadsafe_queue_take. Callers that already
+ *  waited on an image-side signal can use it to distinguish a spurious wakeup
+ *  from a real element without printing an inconsistency.
+ **/
+void *threadsafe_queue_try_take(TSQueue *queue) {
+	TSQueueNode *node;
+	void *element;
 
 	platform_semaphore_wait(queue->mutex);
-	if (queue->first == queue->last) {
-		queue->first = NULL;
-		queue->last = NULL;
-	} else {
-		queue->first = node->next;
+
+	node = queue->first;
+	if (node == NULL) {
+		platform_semaphore_signal(queue->mutex);
+		return NULL;
 	}
+
+	queue->first = node->next;
+	if (queue->first == NULL) {
+		queue->last = NULL;
+	}
+
 	platform_semaphore_signal(queue->mutex);
+
+	element = node->element;
 	free(node);
+	return element;
+}
+
+/**
+ *  Return the element at the head of the queue without unlinking it.
+ *
+ *  The queue node stays owned by the queue. Callers must be the queue's single
+ *  consumer (or otherwise guarantee no other consumer can take the head before
+ *  the matching threadsafe_queue_take). This is used by the GIL worker pump to
+ *  inspect the task type before deciding whether to consume it.
+ **/
+void *threadsafe_queue_peek(TSQueue *queue) {
+	void *element;
+
+	platform_semaphore_wait(queue->mutex);
+
+	element = queue->first != NULL ? queue->first->element : NULL;
+
+	platform_semaphore_signal(queue->mutex);
+
 	return element;
 }

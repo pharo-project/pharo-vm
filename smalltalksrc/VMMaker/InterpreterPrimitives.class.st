@@ -3026,11 +3026,13 @@ InterpreterPrimitives >> primitiveQuoLargeIntegers [
 
 { #category : 'I/O primitives' }
 InterpreterPrimitives >> primitiveRelinquishProcessor [
-	"Relinquish the processor for up to the given number of microseconds. The exact behavior of this primitive is platform dependent."
+	"Relinquish the processor for up to the given number of microseconds. The exact behavior of this primitive is platform dependent.
+	While a borrowed GIL worker owns the interpreter, bound the wait: the owning native thread must be able to return callbacks and hand the interpreter back promptly, and an image-sized idle sleep (e.g. a large ProcessorScheduler IdleTime) would strand that handback."
 
 	| microSecs |
 	microSecs := self stackIntegerValue: 0.
-	self successful ifTrue: [ 
+	self successful ifTrue: [
+		microSecs := self gilBoundedRelinquishMicroseconds: microSecs.
 		"DO NOT allow relinquishing the processor while we are profiling since this
 		may skew the time base for our measures (it may reduce processor speed etc).
 		Instead we go full speed, therefore measuring the precise time we spend in the

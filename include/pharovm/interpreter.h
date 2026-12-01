@@ -58,6 +58,7 @@ sqInt stringForCString(const char*);
 
 sqInt ptEnterInterpreterFromCallback(void*);
 sqInt ptExitInterpreterToCallback(void*);
+sqInt ptEnterInterpreterFromGILWorkerContext(void*);
 
 int osCogStackPageHeadroom();
 
