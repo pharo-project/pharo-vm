@@ -1,3 +1,5 @@
+#include <limits.h>
+#include <stdint.h>
 #include "NewFile.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -31,6 +33,8 @@ struct NewFile_s
 static WCHAR *
 NewFile_utf8ToWideChar(const char *string, size_t stringLen)
 {
+    if(!string || stringLen > (size_t)INT_MAX)
+        return NULL;
     int wstringSize = MultiByteToWideChar(CP_UTF8, 0, string, (int)stringLen, NULL, 0);
     if(wstringSize <= 0)
         return NULL;
@@ -57,7 +61,11 @@ NewFile_wideCharToUtf8(const WCHAR *wstring)
     char *string = calloc(characterCount + 1, 1);
     if(!string)
         return NULL;
-    WideCharToMultiByte(CP_UTF8, 0, wstring, -1, string, characterCount, NULL, NULL);
+    if(WideCharToMultiByte(CP_UTF8, 0, wstring, -1, string, characterCount, NULL, NULL) <= 0)
+    {
+        free(string);
+        return NULL;
+    }
 
     return string;
 }
@@ -71,9 +79,13 @@ NewFile_isAbsolutePath(const char *path, size_t pathSize)
 static WCHAR *
 NewFile_preparePath(const char *path, size_t pathSize)
 {
+    if(!path)
+        return NULL;
     // Add the \\?\ prefix to absolute paths
     if(NewFile_isAbsolutePath(path, pathSize))
     {
+        if(pathSize > SIZE_MAX - 4)
+            return NULL;
         char *stringWithPrefix = calloc(4 + pathSize, 1);
         if(!stringWithPrefix)
             return NULL;
@@ -91,9 +103,13 @@ NewFile_preparePath(const char *path, size_t pathSize)
 static WCHAR *
 NewFile_prepareWildCardPath(const char *path, size_t pathSize)
 {
+    if(!path)
+        return NULL;
     const char * suffix = "\\*";
     size_t pathLength = pathSize;
     size_t suffixLength = strlen(suffix);
+    if(pathLength > SIZE_MAX - suffixLength - 1)
+        return NULL;
 
     char *pathWithWildCard = calloc(pathLength + suffixLength + 1, 1);
     if(!pathWithWildCard)
@@ -164,6 +180,13 @@ NewDirectory_open(const char *path, size_t pathSize)
     directory->findData = findData;
     directory->isFirst = true;
     directory->elementName = NewFile_wideCharToUtf8(directory->findData.cFileName);
+    if(!directory->elementName)
+    {
+        FindClose(findHandle);
+        free(wpath);
+        free(directory);
+        return NULL;
+    }
     return directory;
 }
 
