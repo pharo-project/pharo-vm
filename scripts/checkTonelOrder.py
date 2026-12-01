@@ -15,9 +15,9 @@ import re
 import sys
 
 METHOD_HEADER_RE = re.compile(
-    r"(?m)^\{ #category : '[^']*' \}\r?\n(?=\S+(?: class)? >> )"
+    r"(?m)^\{ #category : '(?:[^']|'')*' \}\r?\n(?=\S+(?: class(?:Side)?)? >> )"
 )
-SIGNATURE_RE = re.compile(r"^(\S+(?: class)?)\s+>>\s+(.+)$")
+SIGNATURE_RE = re.compile(r"^(\S+(?: class(?:Side)?)?)\s+>>\s+(.+)$")
 KEYWORD_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*:")
 
 TONEL_SUFFIXES = (".class.st", ".trait.st", ".extension.st")
@@ -28,7 +28,7 @@ def extract_selector(sig_text):
     if not match:
         raise ValueError(f"Unable to parse method signature: {sig_text!r}")
     cls_part, rest = match.group(1), match.group(2).strip()
-    is_class_side = cls_part.endswith(" class")
+    is_class_side = cls_part.endswith((" class", " classSide"))
     if ":" in rest:
         keywords = KEYWORD_RE.findall(rest)
         if not keywords:
