@@ -291,6 +291,35 @@ VMPermanentSpaceMemoryTest >> testBecomingOneWayOfPinnedPermanentObjectIsRefused
 ]
 
 { #category : 'tests - become' }
+VMPermanentSpaceMemoryTest >> testBecomingTwoWayOfPermanentObjectWithContextKeepsTheContextOutOfPermSpace [
+	"A two-way become between objects of the same size swaps their contents in place.
+	 Between a perm object and a context, the context would end up in perm space."
+
+	| context permanentObject arrFrom arrTo becomeContext |
+	self setContextClassIntoClassTable.
+	"Cloning a context writes back the frame pointers of the stack: have one"
+	stackBuilder addNewFrame; buildStack.
+	context := self
+		           newSmallContextReceiver: memory nilObject
+		           method: methodBuilder newMethod buildMethod
+		           arguments: #(  )
+		           temporaries: #(  )
+		           ip: 10.
+	permanentObject := self newPermanentObjectWithSlots: (memory numSlotsOf: context).
+
+	arrFrom := self newArrayWithSlots: 1.
+	arrTo := self newArrayWithSlots: 1.
+	memory storePointer: 0 ofObject: arrFrom withValue: permanentObject.
+	memory storePointer: 0 ofObject: arrTo withValue: context.
+	self assert: (memory become: arrFrom with: arrTo twoWay: true copyHash: false) equals: PrimNoErr.
+
+	"permanentObject is now the context"
+	becomeContext := memory followMaybeForwarded: permanentObject.
+	self assert: (memory isContextNonImm: becomeContext).
+	self deny: (memory isPermanent: becomeContext)
+]
+
+{ #category : 'tests - become' }
 VMPermanentSpaceMemoryTest >> testBecomingTwoWayOfPermanentObjectWithOldObjectLeavingForwarded [
 
 	| permanentObject oldReplacement arrFrom arrTo ec youngObjectReferencingPermanent oldObjectReferencingPermanent permanentObjectReferencingPermanent |
