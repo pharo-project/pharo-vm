@@ -193,7 +193,9 @@ NewDirectory_open(const char *path, size_t pathSize)
 PHARO_NEWFILE_EXPORT bool
 NewDirectory_rewind(NewDirectory_t *directory)
 {
-    if(!directory || directory->isFirst)
+    if(!directory)
+        return false;
+    if(directory->isFirst)
         return true;
 
     WIN32_FIND_DATAW newFindData;
@@ -201,13 +203,19 @@ NewDirectory_rewind(NewDirectory_t *directory)
     if(newFindHandle == INVALID_HANDLE_VALUE)
         return false;
 
+    char *newElementName = NewFile_wideCharToUtf8(newFindData.cFileName);
+    if(!newElementName)
+    {
+        FindClose(newFindHandle);
+        return false;
+    }
+
     FindClose(directory->findHandle);
+    free(directory->elementName);
     directory->findHandle = newFindHandle;
     directory->findData = newFindData;
-    if(directory->elementName)
-        free(directory->elementName);
-
-    directory->elementName = NewFile_wideCharToUtf8(directory->findData.cFileName);
+    directory->elementName = newElementName;
+    directory->isFirst = true;
     return true;
 }
 

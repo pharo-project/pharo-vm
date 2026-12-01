@@ -18,12 +18,13 @@ struct NewDirectory_s
 static char *
 makeCStringWithFixedString(const char *string, size_t stringSize)
 {
-    if((!string && stringSize > 0) || stringSize == SIZE_MAX)
+    if(!string || stringSize == SIZE_MAX)
         return NULL;
     char *cstring = malloc(stringSize + 1);
     if(!cstring)
         return NULL;
-    memcpy(cstring, string, stringSize);
+    if(stringSize > 0)
+        memcpy(cstring, string, stringSize);
     cstring[stringSize] = 0;
     return cstring;
 }
