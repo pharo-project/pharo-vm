@@ -4503,9 +4503,7 @@ StackInterpreterPrimitives >> ptEnterInterpreterFromDirectGILCallback: aPointer 
 		(self gilContextSessionState: context) = self gilContextStateDetached
 			ifTrue: [
 				self noteDirectCallbackReattachIn: context.
-				task := self
-					cCode: 'context->task'
-					inSmalltalk: [ context task ].
+				task := self gilContextTask: context.
 				(task isNil or: [ task = 0 ]) ifTrue:
 					[self error: 'Detached GIL callback missing task context' ].
 				"Register a reattach request without touching the active pending
@@ -4667,9 +4665,7 @@ StackInterpreterPrimitives >> ptExitInterpreterToDirectGILCallback: aPointer [
 		attachCount := attachCount - 1.
 		self gilContextAttachCount: context put: attachCount.
 		attachCount = 0 ifTrue: [
-			task := self
-				cCode: 'context->task'
-				inSmalltalk: [ context task ].
+			task := self gilContextTask: context.
 			(self cCode: 'task == 0' inSmalltalk: [ task isNil ]) ifTrue: [
 				self error: 'Direct GIL callback exit missing task context' ].
 				(self shouldKeepDirectGILCallbackAttachedAfterLeave: context)
@@ -4838,7 +4834,7 @@ StackInterpreterPrimitives >> gilProcessIsReferencedByLiveCallbackState: aProces
 	context := self currentActiveGILContext.
 	[ self cCode: 'context != 0' inSmalltalk: [ context notNil and: [ context ~= 0 ] ] ] whileTrue: [
 		((self cCode: 'context->savedSuspendedProcess' inSmalltalk: [ context savedSuspendedProcess ]) = aProcess
-			or: [ (self cCode: 'context->callbackRestoreProcess' inSmalltalk: [ context callbackRestoreProcess ]) = aProcess
+			or: [ (self gilContextCallbackRestoreProcess: context) = aProcess
 			or: [ (self cCode: 'context->deferredProcess' inSmalltalk: [ context deferredProcess ]) = aProcess ] ])
 				ifTrue: [ ^ true ].
 		callbackContext := self
@@ -4852,9 +4848,7 @@ StackInterpreterPrimitives >> gilProcessIsReferencedByLiveCallbackState: aProces
 			callbackContext := self
 				cCode: 'callbackContext->previousCallbackContext'
 				inSmalltalk: [ callbackContext previousCallbackContext ] ].
-		context := self
-			cCode: 'context->previousContext'
-			inSmalltalk: [ context previousContext ] ].
+		context := self gilContextPreviousContext: context ].
 	^ false
 ]
 
@@ -4986,9 +4980,7 @@ StackInterpreterPrimitives >> shouldKeepDirectGILCallbackAttachedAfterLeave: con
 	(self gilContextActiveCalloutDepth: context) > 0 ifFalse: [
 		^ false ].
 
-	callbackRestoreProcess := self
-		cCode: 'context->callbackRestoreProcess'
-		inSmalltalk: [ context callbackRestoreProcess ].
+	callbackRestoreProcess := self gilContextCallbackRestoreProcess: context.
 	^ (callbackRestoreProcess isNil)
 		or: [ callbackRestoreProcess = 0
 		or: [ callbackRestoreProcess = objectMemory nilObject ] ]
@@ -5519,9 +5511,7 @@ StackInterpreterPrimitives >> primitiveLeaveGILWorkerContext [
 		(self gilContextAttachCount: context) = 1 ifFalse:
 			[ ^ self primitiveFailFor: PrimErrInappropriate ].
 
-		previousContext := self
-			cCode: 'context->previousContext'
-			inSmalltalk: [ context previousContext ].
+		previousContext := self gilContextPreviousContext: context.
 		(previousContext notNil and: [ previousContext ~= 0 ]) ifTrue: [
 			self gilContextAttachCount: context put: 0.
 			self gilContextSessionState: context put: self gilContextStateClosed.

@@ -1538,9 +1538,7 @@ StackInterpreter class >> preGenerationHook: aCCodeGen [
 { #category : 'translation' }
 StackInterpreter class >> preambleCCode [
 	^	
-'#include "sqaio.h"
-
-/* Disable Intel compiler inlining of warning which is used for breakpoints */
+'/* Disable Intel compiler inlining of warning which is used for breakpoints */
 #pragma auto_inline(off)
 sqInt warnpid, erroronwarn;
 void
@@ -3846,20 +3844,6 @@ StackInterpreter >> checkForAndFollowForwardedPrimitiveState: primitiveIndex [
 	 point the accessor depth is taken from the slot in newMethod's first literal."
 
 	| accessorDepth |
-{ #category : 'primitive support' }
-StackInterpreter >> checkForAndFollowForwardedPrimitiveState: primitiveIndex [
-	"If the primitive is one of the meta primitives PrimNumberDoPrimitive or
-	 PrimNumberDoExternalCall, then metaAccessorDepth will have been set
-	 to nil at the start of the primitive, and to the accessor depth of the called
-	 primitive (or external call) immediately before dispatch.  Hence if primIndex
-	 is that of a meta primiitve then if metaAccessorDepth is -2, the accessor
-	 depth is that of the meta primitive, and if > -2, then metaAccessorDepth is
-	 the accessor depth of the primitive (or external call).  SImilarly, if the
-	 primitive is primitiveExternalCall then the accessor depth is that of
-	 primitiveExternalCall until primitiveFunctionPointer is assigned, at which
-	 point the accessor depth is taken from the slot in newMethod's first literal."
-
-	| accessorDepth |
 	accessorDepth := ((self isMetaPrimitiveIndex: primitiveIndex) and: [
 		                  metaAccessorDepth > -2 ])
 		                 ifTrue: [ metaAccessorDepth ]
@@ -4291,6 +4275,30 @@ StackInterpreter >> canIdleWaitForDetachedGILContext [
 StackInterpreter >> setCurrentActiveGILContext: aContext [
 	<var: #aContext type: #'VMGILContext *'>
 	gilActiveContext := aContext
+]
+
+{ #category : 'process primitive support' }
+StackInterpreter >> gilContextTask: context [
+	<returnTypeC: #'WorkerTask *'>
+	<var: #context type: #'VMGILContext *'>
+
+	^ self gilContextTask: context
+]
+
+{ #category : 'process primitive support' }
+StackInterpreter >> gilContextCallbackRestoreProcess: context [
+	<returnTypeC: #sqInt>
+	<var: #context type: #'VMGILContext *'>
+
+	^ self gilContextCallbackRestoreProcess: context
+]
+
+{ #category : 'process primitive support' }
+StackInterpreter >> gilContextPreviousContext: context [
+	<returnTypeC: #'VMGILContext *'>
+	<var: #context type: #'VMGILContext *'>
+
+	^ self gilContextPreviousContext: context
 ]
 
 { #category : 'process primitive support' }
@@ -4855,9 +4863,7 @@ StackInterpreter >> admitGILReattachRequest [
 	| context task |
 	context := self takeGILReattachRequest.
 	(context isNil or: [ context = 0 ]) ifTrue: [ ^ false ].
-	task := self
-		cCode: '((VMGILContext *)context)->task'
-		inSmalltalk: [ context task ].
+	task := self gilContextTask: context.
 	(task isNil or: [ task = 0 ]) ifTrue: [ ^ false ].
 	"A borrowed handoff still owns the interpreter. Do not reset global
 	 ownership or publish a callback request underneath it; try again at the
@@ -5034,9 +5040,7 @@ StackInterpreter >> servicePendingGILHandoffGrantingReattachRequest: grantReatta
 			 (handoffFailed not and: [
 				taskType = 3
 					and: [ (self gilContextSessionState: context) = self gilContextStateDetached ] ]) ifTrue: [
-						callbackRestoreProcess := self
-							cCode: 'context->callbackRestoreProcess'
-							inSmalltalk: [ context callbackRestoreProcess ].
+						callbackRestoreProcess := self gilContextCallbackRestoreProcess: context.
 						((callbackRestoreProcess notNil)
 							and: [ callbackRestoreProcess ~= 0
 							and: [ callbackRestoreProcess ~= objectMemory nilObject ] ]) ifTrue: [
@@ -5096,6 +5100,7 @@ StackInterpreter >> captureCurrentVMStateForGILReattachHandoff: context [
 	context savedNewMethod: newMethod.
 	context savedSuspendedContext: nil.
 	context callbackRestoreProcess: nil
+]
 
 { #category : 'process primitive support' }
 StackInterpreter >> restoreInterruptedProcessAfterGILCallbackHandback: context [
@@ -5114,9 +5119,7 @@ StackInterpreter >> restoreInterruptedProcessAfterGILCallbackHandback: context [
 	(activeCalloutDepth > 0
 		and: [ (self gilContextSessionState: context) ~= self gilContextStateDetached ]) ifTrue: [ ^ self ].
 
-	callbackRestoreProcess := self
-		cCode: 'context->callbackRestoreProcess'
-		inSmalltalk: [ context callbackRestoreProcess ].
+	callbackRestoreProcess := self gilContextCallbackRestoreProcess: context.
 	((callbackRestoreProcess notNil)
 		and: [ callbackRestoreProcess ~= 0
 		and: [ callbackRestoreProcess ~= objectMemory nilObject ] ]) ifTrue: [
@@ -10742,9 +10745,7 @@ StackInterpreter >> traceGILContextOops: context [
 
 	(self cCode: 'context == 0' inSmalltalk: [ context isNil ]) ifTrue: [ ^ self ].
 
-	previousContext := self
-		cCode: 'context->previousContext'
-		inSmalltalk: [ context previousContext ].
+	previousContext := self gilContextPreviousContext: context.
 	(self cCode: 'previousContext != 0' inSmalltalk: [ previousContext notNil and: [ previousContext ~= 0 ] ]) ifTrue: [
 		self traceGILContextOops: previousContext ].
 
@@ -10769,9 +10770,7 @@ StackInterpreter >> traceGILContextOops: context [
 		and: [ (objectMemory isImmediate: oop) not ]) ifTrue: [
 			objectMemory markAndTrace: oop ].
 
-	oop := self
-		cCode: 'context->callbackRestoreProcess'
-		inSmalltalk: [ context callbackRestoreProcess ].
+	oop := self gilContextCallbackRestoreProcess: context.
 	((self cCode: 'oop != 0' inSmalltalk: [ oop notNil and: [ oop ~= 0 ] ])
 		and: [ (objectMemory isImmediate: oop) not ]) ifTrue: [
 			objectMemory markAndTrace: oop ].
@@ -14426,9 +14425,7 @@ StackInterpreter >> remapGILContextOops: context [
 
 	(self cCode: 'context == 0' inSmalltalk: [ context isNil ]) ifTrue: [ ^ self ].
 
-	previousContext := self
-		cCode: 'context->previousContext'
-		inSmalltalk: [ context previousContext ].
+	previousContext := self gilContextPreviousContext: context.
 	(self cCode: 'previousContext != 0' inSmalltalk: [ previousContext notNil and: [ previousContext ~= 0 ] ]) ifTrue: [
 		self remapGILContextOops: previousContext ].
 	self remapGILContextOopsShallow: context
@@ -14476,9 +14473,7 @@ StackInterpreter >> remapGILContextOopsShallow: context [
 				cCode: 'context->savedNewMethod = oop'
 				inSmalltalk: [ context savedNewMethod: oop ] ].
 
-	oop := self
-		cCode: 'context->callbackRestoreProcess'
-		inSmalltalk: [ context callbackRestoreProcess ].
+	oop := self gilContextCallbackRestoreProcess: context.
 	((self cCode: 'oop != 0' inSmalltalk: [ oop notNil and: [ oop ~= 0 ] ])
 		and: [ objectMemory shouldRemapOop: oop ]) ifTrue: [
 			oop := objectMemory remapObj: oop.
@@ -14587,9 +14582,7 @@ StackInterpreter >> remapUnregisteredGILContextChain: startContext [
 	[ self cCode: 'context != 0' inSmalltalk: [ context notNil and: [ context ~= 0 ] ] ] whileTrue: [
 		(self isRegisteredGILContext: context) ifFalse: [
 			self remapGILContextOopsShallow: context ].
-		context := self
-			cCode: '(VMGILContext *)context->previousContext'
-			inSmalltalk: [ context previousContext ] ]
+		context := self gilContextPreviousContext: context ]
 ]
 
 { #category : 'process primitive support' }
@@ -16991,9 +16984,7 @@ StackInterpreter >> deferProcessResumeUntilDirectCallbackLeave: aProcess in: con
 	<var: #aProcess type: #sqInt>
 	<var: #callbackRestoreProcess type: #sqInt>
 
-	callbackRestoreProcess := self
-		cCode: 'context->callbackRestoreProcess'
-		inSmalltalk: [ context callbackRestoreProcess ].
+	callbackRestoreProcess := self gilContextCallbackRestoreProcess: context.
 	((callbackRestoreProcess isNil)
 		or: [ callbackRestoreProcess = 0
 		or: [ callbackRestoreProcess = objectMemory nilObject ] ]) ifTrue: [
