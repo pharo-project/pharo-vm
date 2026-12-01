@@ -181,7 +181,7 @@ VMRememberedSet >> initializeRememberedSetShouldStartEmpty: shouldStartEmpty [
 	| obj |
 
 	obj := self objectOop.
-	(obj ~= manager nilObject and: [ (manager isInOldSpace: obj) not ])
+	(obj ~= manager nilObject and: [ (manager addressCouldBeOldObj: obj) not ])
 		ifTrue: [
 			shouldStartEmpty
 				ifTrue: [
@@ -190,7 +190,8 @@ VMRememberedSet >> initializeRememberedSetShouldStartEmpty: shouldStartEmpty [
 					obj := manager nilObject ]
 				ifFalse: [
 					manager logError: 'Remembered Set is in an invalid position %p. Signal of a corrupted root table (possible image/VM version mismatch).' _: obj.
-					manager coInterpreter ioExitWithErrorCode: 1 ] ].
+					manager coInterpreter ioExitWithErrorCode: 1.
+					^ self ] ].
 	obj = manager nilObject
 		ifTrue:
 			[obj := manager allocatePinnedSlots: 1024.
