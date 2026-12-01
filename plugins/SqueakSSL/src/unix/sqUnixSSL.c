@@ -103,13 +103,12 @@ sqInt sqSetupSSL(sqSSL *ssl, int server) {
 
 	logTrace("sqSetupSSL: Creating context\n");
 	ssl->ctx = SSL_CTX_new(ssl->method);
-	logTrace("sqSetupSSL: Disabling SSLv2 and SSLv3\n");
-	SSL_CTX_set_options(ssl->ctx, SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3);
-
 	if(!ssl->ctx) {
 		ERR_print_errors_fp(stdout);
 		return 0;
 	}
+	logTrace("sqSetupSSL: Disabling SSLv2 and SSLv3\n");
+	SSL_CTX_set_options(ssl->ctx, SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3);
 
 	logTrace("sqSetupSSL: setting cipher list\n");
 	SSL_CTX_set_cipher_list(ssl->ctx, "!ADH:HIGH:MEDIUM:@STRENGTH");
@@ -137,6 +136,10 @@ sqInt sqSetupSSL(sqSSL *ssl, int server) {
 
 	logTrace("sqSetupSSL: Creating SSL\n");
 	ssl->ssl = SSL_new(ssl->ctx);
+	if(!ssl->ssl) {
+		ERR_print_errors_fp(stderr);
+		return 0;
+	}
 	logTrace("sqSetupSSL: setting bios\n");
 	SSL_set_bio(ssl->ssl, ssl->bioRead, ssl->bioWrite);
 	return 1;
@@ -541,6 +544,7 @@ sqInt sqSetStringPropertySSL(sqInt handle, int propID, char *propName, sqInt pro
 
 	if(propLen) {
 		property = strndup(propName, propLen);
+		if(property == NULL) return 0;
 	};
 
 	logTrace("sqSetStringPropertySSL(%d): %s\n", propID, property ? property : "(null)");
