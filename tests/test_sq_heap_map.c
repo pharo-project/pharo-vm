@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "pharovm/exportDefinition.h"
 #include "test_common.h"
 
 extern int heapMapAtWord(void *wordPointer);
@@ -20,7 +21,7 @@ void error(char *msg)
     longjmp(errorJmp, 1);
 }
 
-void logMessageFromErrno(int level, const char *msg, const char *fileName, const char *functionName, int line)
+EXPORT(void) logMessageFromErrno(int level, const char *msg, const char *fileName, const char *functionName, int line)
 {
     (void)level;
     (void)msg;
