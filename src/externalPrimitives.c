@@ -116,14 +116,14 @@ ioFindExternalFunctionInAccessorDepthInto(char *lookupName, void *moduleHandle,
 {
     void *function;
 
-    if (!*lookupName) /* avoid errors in dlsym from eitherPlugin: code. */
+    if (!lookupName || !*lookupName) /* avoid errors in dlsym from eitherPlugin: code. */
       return 0;
 
     function = getModuleSymbol(moduleHandle, lookupName);
 
     if (function && accessorDepthPtr)
     {
-        char buf[256];
+        char buf[256 + sizeof("AccessorDepth")];
         signed char *accessorDepthVarPtr = NULL;
         int written = snprintf(buf, sizeof(buf), "%sAccessorDepth", lookupName);
         if (written >= 0 && (size_t)written < sizeof(buf)) {
