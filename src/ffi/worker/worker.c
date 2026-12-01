@@ -63,6 +63,10 @@ void worker_enter_callback(Runner* runner, CallbackInvocation* invocation){
 
 void worker_callback_return(Runner* worker, CallbackInvocation *invocation){
     WorkerTask *task = worker_task_new_callback(invocation);
+    if (task == NULL) {
+        logError("Failed to allocate callback return task");
+        return;
+    }
     worker_add_call((Worker*)worker, task);
 }
 
@@ -135,6 +139,10 @@ Worker *worker_new(){
 
 void worker_release(Worker *worker) {
     WorkerTask *task = worker_task_new_release();
+    if (task == NULL) {
+        logError("Failed to allocate worker release task");
+        return;
+    }
     worker_add_call((Worker*)worker, task);
 }
 
