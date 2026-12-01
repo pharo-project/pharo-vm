@@ -1,5 +1,37 @@
 # Change log
 
+## v12.0.8-beta
+
+* Updating the cmake process to use P14 and pharo-12 VMs by @tesonep in https://github.com/pharo-project/pharo-vm/pull/1166
+* Avoid strict-aliasing UB in asIEEE64BitWord and asIEEE32BitWord by @takano32 in https://github.com/pharo-project/pharo-vm/pull/1137
+* Bound the fatal-signal crash report with a watchdog so it cannot hang forever by @takano32 in https://github.com/pharo-project/pharo-vm/pull/1108
+* Always inline segmentMetadataFile:inImage: to avoid dangling stack pointer by @takano32 in https://github.com/pharo-project/pharo-vm/pull/1134
+* Declare size as usqInt in two-way become validation by @takano32 in https://github.com/pharo-project/pharo-vm/pull/1133
+* Remove remaining ceShortCutTrace* methods and simulation guard by @takano32 in https://github.com/pharo-project/pharo-vm/pull/1132
+* Avoid left-shifting negative signed int in JPEG jdphuff by @takano32 in https://github.com/pharo-project/pharo-vm/pull/1131
+* Adding a new portable primitive for Getting Environment Variables by @tesonep in https://github.com/pharo-project/pharo-vm/pull/1224
+* Avoid leaving GWLP_USERDATA dirty on failure in enableDebugWindowMenu by @takano32 in https://github.com/pharo-project/pharo-vm/pull/1216
+* Fixing tests to run in Pharo14 by @tesonep in https://github.com/pharo-project/pharo-vm/pull/1225
+* Resolving conflicts by @tesonep in https://github.com/pharo-project/pharo-vm/pull/1226
+* Signed 64-bit JIT reads corrupt values outside the SmallInteger range by @lopezca in https://github.com/pharo-project/pharo-vm/pull/1122
+* Fix/issue 1112 - VM crashes with ACCESS VIOLATION when JIT code zone address (0x320000000) is pre-occupied by @tesonep in https://github.com/pharo-project/pharo-vm/pull/1162
+* Fix stale perm remembered set arrays in multi-pass compaction by @VincentBlondeau in https://github.com/pharo-project/pharo-vm/pull/1127
+* Use mmap to load the PermSpace (port of #1043 to Pharo 12) by @tesonep in https://github.com/pharo-project/pharo-vm/pull/1163
+* Follow forwarders in perm objects when rebuilding perm remembered sets by @VincentBlondeau in https://github.com/pharo-project/pharo-vm/pull/1146
+* Apply the write barrier to permspace destinations in primitiveStringReplace by @VincentBlondeau in https://github.com/pharo-project/pharo-vm/pull/1150
+* Follow permspace forwarders in the large-object branch of markLoopFrom: by @VincentBlondeau in https://github.com/pharo-project/pharo-vm/pull/1149
+* Fix three small permspace defects: profileSemaphore follow, permspace clone remembered set, sanity check flags by @VincentBlondeau in https://github.com/pharo-project/pharo-vm/pull/1155
+* Do not follow the selector of a freed method in followForwardedMethods by @VincentBlondeau in https://github.com/pharo-project/pharo-vm/pull/1156
+* Do not fill the perm remembered sets while moving all old objects by @VincentBlondeau in https://github.com/pharo-project/pharo-vm/pull/1157
+* Create the mourn queue on demand when queueing a mourner by @VincentBlondeau in https://github.com/pharo-project/pharo-vm/pull/1167
+* Mark obj stack pages allocated between marking and sweeping by @VincentBlondeau in https://github.com/pharo-project/pharo-vm/pull/1168
+* Reordering methods to follow Tonel order by @tesonep in https://github.com/pharo-project/pharo-vm/pull/1227
+
+### New Contributors
+* @lopezca made their first contribution in https://github.com/pharo-project/pharo-vm/pull/1122
+
+**Full Changelog**: https://github.com/pharo-project/pharo-vm/compare/v12.0.7-beta...v12.0.8-beta
+
 ## v12.0.7-beta
 
 * jit.h: flush the instruction cache on RISC-V by @QDucasse in https://github.com/pharo-project/pharo-vm/pull/1124
