@@ -762,6 +762,55 @@ VMSpurScavengerTest >> testShouldTenureObjectsWhenPastSpaceIsFull [
 	self assert: (memory isInOldSpace: newRootObjectAddress)
 ]
 
+{ #category : 'tests-7-max-old-space' }
+VMSpurScavengerTest >> testSufficientSpaceAfterGCRunsFullGCWhenOldSpaceGrowthFails [
+
+	| initialFullGCs |
+	"Initialize heapSizeAtPreviousGC with a baseline fullGC, then allocate
+	 unreferenced old-space garbage and cap maxOldSpaceSize so growOldSpaceByAtLeast:
+	 fails. sufficientSpaceAfterGC: must trigger a fullGC even when
+	 heapGrowthToSizeGCRatio is not exceeded."
+	memory setHeapGrowthToSizeGCRatio: 0.3333333333333333.
+	memory fullGC.
+	self newOldSpaceObjectWithSlots: 100.
+	memory setMaxOldSpaceSize: memory segmentManager totalBytesInSegments.
+	memory growHeadroom: memory totalFreeOldSpace + 1024.
+	initialFullGCs := memory statFullGCs.
+
+	memory sufficientSpaceAfterGC: 0.
+
+	self assert: memory statFullGCs > initialFullGCs
+]
+
+{ #category : 'tests-7-max-old-space' }
+VMSpurScavengerTest >> testSufficientSpaceAfterGCSignalsLowSpaceWhenMaxOldSpaceSizeReached [
+
+	| sufficient newSpaceBudget excess slots |
+	"Initialize heapSizeAtPreviousGC, keep a live old-space object so
+	 totalFreeOldSpace stays below eden + pastSpace yet above lowSpaceThreshold (1),
+	 and cap maxOldSpaceSize at the current capacity. sufficientSpaceAfterGC: must
+	 return false so the image receives OutOfMemory before the next scavenge aborts
+	 in copyToOldSpace:."
+	memory setHeapGrowthToSizeGCRatio: 0.3333333333333333.
+	memory fullGC.
+	newSpaceBudget := memory scavenger eden spaceSize
+	                  + memory scavenger pastSpace spaceSize.
+	memory totalFreeOldSpace >= newSpaceBudget ifTrue: [
+		excess := memory totalFreeOldSpace - newSpaceBudget + 1024.
+		slots := excess // memory wordSize.
+		memory splObj: 4 put: (self newOldSpaceObjectWithSlots: slots) ].
+	memory setMaxOldSpaceSize: memory segmentManager totalBytesInSegments.
+	memory growHeadroom: memory totalFreeOldSpace + 1024.
+	memory lowSpaceThreshold: 1.
+	self assert: memory totalFreeOldSpace > 1.
+	self assert: memory totalFreeOldSpace < newSpaceBudget.
+
+	sufficient := memory sufficientSpaceAfterGC: 0.
+
+	self deny: sufficient.
+	self assert: (memory instVarNamed: #lowSpaceThreshold) equals: 0
+]
+
 { #category : 'tests-3-scavenge-basic' }
 VMSpurScavengerTest >> testUnreferencedObjectCycleShouldNotSurviveScavenge [
 	| objectA objectB |
