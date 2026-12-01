@@ -72,12 +72,7 @@ VMImageReadingTest >> initializeMinPermSpaceSize [
 { #category : 'utilities' }
 VMImageReadingTest >> loadImage [
 
-	self buildFreshSimulator.
-	
-	memory setUseMMapWhenPossible: useMMap.
-	minPermSpaceSize > 0 ifTrue: [ self initializeMinPermSpaceSize ].
-	
-	interpreter openOn: self imageFileName extraMemory: 0.
+	self loadImageWithMemoryMapConfiguration: nil
 ]
 
 { #category : 'utilities' }
@@ -95,6 +90,26 @@ VMImageReadingTest >> loadImageHeaderOnly [
 		          andInterpreter: interpreter.
 	reader loadHeaderToMemory:
 		(reader readHeaderFromImage: self imageFileName)
+]
+
+{ #category : 'utilities' }
+VMImageReadingTest >> loadImageWithMemoryMapConfiguration: aMemoryMapConfiguration [
+
+	self buildFreshSimulator.
+	
+	memory setUseMMapWhenPossible: useMMap.
+	minPermSpaceSize > 0 ifTrue: [ self initializeMinPermSpaceSize ].
+	aMemoryMapConfiguration ifNotNil: [ :config |
+		interpreter memoryManager ifNil: [
+			interpreter memoryManager: (MachineSimulatorMemoryManager new
+				 wordSize: self wordSize;
+				 yourself).
+			memory memoryManager: interpreter memoryManager ].
+		memory ensureMemoryMap.
+		memory getMemoryMap memoryMapConfiguration: config.
+		memory getMemoryMap calculateMaskToUse ].
+	
+	interpreter openOn: self imageFileName extraMemory: 0.
 ]
 
 { #category : 'query' }
@@ -404,6 +419,26 @@ VMImageReadingTest >> testReadingSTONHeader [
 ]
 
 { #category : 'tests' }
+VMImageReadingTest >> testSavedImageLoadsUnderSmallerMemoryMapConfiguration [
+
+	"Regression test for #955: an image saved under the 64-bit memory map
+	 (oldSpace at 16r10000000000) and loaded under a smaller memory map
+	 (where permSpaceInitialAddress is 16r80000000, below the saved oldSpace
+	 base) must still swizzle old-space pointers instead of misclassifying
+	 save-time oops against the load-time permSpace boundary."
+
+	self wordSize = 8 ifFalse: [ ^ self skip ].
+
+	self saveImage.
+	self loadImageWithMemoryMapConfiguration:
+		VMMemoryMapConfigurationFor32Bits new.
+
+	self
+		assert: originalNilObjectIdentityHash
+		equals: (memory hashBitsOf: memory nilObject)
+]
+
+{ #category : 'tests' }
 VMImageReadingTest >> testSavedImageSavesObjectFromOldSpace [
 	
 	self saveImage.	
@@ -426,6 +461,144 @@ VMImageReadingTest >> testSavedImageSavesObjectFromPermanentSpace [
 		
 	self assert: originalPermanentObjectIdentityHash equals: (memory hashBitsOf: permanentObject).
 
+]
+
+{ #category : 'tests' }
+VMImageReadingTest >> testSavedImageWithPermToOldRememberedSetLoadsUnderSmallerMemoryMapConfiguration [
+
+	"Permanent-space objects pointing into old space are recorded in
+	 fromPermToOldSpaceRememberedSet (a wordIndexableFormat object preserved
+	 across snapshots). When permSpace or oldSpace relocates on load,
+	 those remembered-set entries must also be swizzled before fullGC."
+
+	| permObj permObjHash oldObj oldObjHash loadedPermObj loadedOldObj remSet |
+	(useComposedImageFormat and: [ self wordSize = 8 ]) ifFalse: [
+		^ self skip ].
+
+	permObj := self newPermanentObjectWithSlots: 1.
+	permObjHash := memory hashBitsOf: permObj.
+	oldObj := self newOldSpaceObjectWithSlots: 0.
+	oldObjHash := memory hashBitsOf: oldObj.
+	memory storePointer: 0 ofObject: permObj withValue: oldObj.
+	memory splObj: 4 put: permObj.
+
+	self saveImage.
+	self loadImageWithMemoryMapConfiguration:
+		VMMemoryMapConfigurationFor32Bits new.
+
+	loadedPermObj := memory splObj: 4.
+	loadedOldObj := memory fetchPointer: 0 ofObject: loadedPermObj.
+	remSet := memory getFromPermToOldSpaceRememberedSet.
+
+	self assert: (memory hashBitsOf: loadedPermObj) equals: permObjHash.
+	self assert: (memory hashBitsOf: loadedOldObj) equals: oldObjHash.
+	self assert: remSet rememberedSetSize equals: 1.
+	self assert: (remSet objectAt: 0) equals: loadedPermObj.
+	self assert: (remSet isInRememberedSet: loadedPermObj).
+
+	"Full GC relies on the swizzled remembered set to trace and keep oldObj alive."
+	interpreter initStackPages.
+	memory fullGC.
+
+	loadedOldObj := memory fetchPointer: 0 ofObject: loadedPermObj.
+	self assert: (memory hashBitsOf: loadedOldObj) equals: oldObjHash.
+	self assert: remSet rememberedSetSize equals: 1.
+
+	memory storePointer: 0 ofObject: loadedPermObj withValue: memory nilObject.
+	memory fullGC.
+
+	self assert: remSet rememberedSetSize equals: 0.
+	self deny: (remSet isInRememberedSet: loadedPermObj)
+]
+
+{ #category : 'tests' }
+VMImageReadingTest >> testSavedImageWithPermanentSpaceLoadsUnderSmallerMemoryMapConfiguration [
+
+	"When a composed image carrying permanent-space objects is saved under the
+	 64-bit memory map (oldSpace at 2^40, permSpace at 2^41) and loaded under
+	 a smaller memory map (oldSpace at 16r40000000, permSpace at 16r80000000),
+	 both spaces and cross-space pointers must be relocated and swizzled."
+
+	| oldObj oldObjHash loadedOldObj loadedPermObj |
+	(useComposedImageFormat and: [ self wordSize = 8 ]) ifFalse: [
+		^ self skip ].
+
+	permanentObject := self newPermanentByteObjectOfSize: 14.
+	originalPermanentObjectIdentityHash := memory hashBitsOf:
+		                                       permanentObject.
+	oldObj := self newOldSpaceObjectWithSlots: 1.
+	oldObjHash := memory hashBitsOf: oldObj.
+	memory storePointer: 0 ofObject: oldObj withValue: permanentObject.
+	memory splObj: 4 put: oldObj.
+
+	self saveImage.
+	self loadImageWithMemoryMapConfiguration:
+		VMMemoryMapConfigurationFor32Bits new.
+
+	loadedOldObj := memory splObj: 4.
+	loadedPermObj := memory fetchPointer: 0 ofObject: loadedOldObj.
+	self assert: (memory hashBitsOf: loadedOldObj) equals: oldObjHash.
+	self
+		assert: (memory hashBitsOf: loadedPermObj)
+		equals: originalPermanentObjectIdentityHash.
+	self assert: (memory getMemoryMap isOldObject: loadedOldObj).
+	self assert: (memory getMemoryMap isPermanentObject: loadedPermObj).
+	self deny: (memory getMemoryMap isPermanentObject: loadedOldObj).
+	self deny: (memory getMemoryMap isOldObject: loadedPermObj)
+]
+
+{ #category : 'tests' }
+VMImageReadingTest >> testSavedMultiSegmentImageWithPermanentSpaceLoadsUnderSmallerMemoryMapConfiguration [
+
+	"Multi-segment oldSpace combined with permanent space (and bidirectional
+	 cross-space references) must coalesce oldSpace segments, relocate permSpace
+	 independently of segment order, and swizzle all oops including remembered sets."
+
+	| firstNewSegmentSize oldObj oldObjHash permObj permObjHash loadedOldObj loadedPermObj |
+	(useComposedImageFormat and: [ self wordSize = 8 ]) ifFalse: [
+		^ self skip ].
+
+	firstNewSegmentSize := memory
+		                       growOldSpaceByAtLeast: 12 * 1024
+		                       callingOperation: 'testSavedMultiSegmentImageWithPermanentSpaceLoadsUnderSmallerMemoryMapConfiguration'.
+	memory
+		growOldSpaceByAtLeast: 12 * 1024
+		callingOperation: 'testSavedMultiSegmentImageWithPermanentSpaceLoadsUnderSmallerMemoryMapConfiguration'.
+
+	oldObj := self newOldSpaceObjectWithSlots:
+		          firstNewSegmentSize / 2 // memory wordSize.
+	self assert: oldObj > (memory segmentManager segments at: 2) segStart.
+	oldObjHash := memory hashBitsOf: oldObj.
+
+	permObj := self newPermanentObjectWithSlots: 1.
+	permObjHash := memory hashBitsOf: permObj.
+
+	memory storePointer: 0 ofObject: oldObj withValue: permObj.
+	memory storePointer: 0 ofObject: permObj withValue: oldObj.
+	memory splObj: 4 put: oldObj.
+
+	self saveImage.
+	self loadImageWithMemoryMapConfiguration:
+		VMMemoryMapConfigurationFor32Bits new.
+
+	self assert: memory segmentManager numSegments equals: 1.
+	loadedOldObj := memory splObj: 4.
+	loadedPermObj := memory fetchPointer: 0 ofObject: loadedOldObj.
+	self assert: (memory hashBitsOf: loadedOldObj) equals: oldObjHash.
+	self assert: (memory hashBitsOf: loadedPermObj) equals: permObjHash.
+	self
+		assert: (memory fetchPointer: 0 ofObject: loadedPermObj)
+		equals: loadedOldObj.
+	self assert: (memory getMemoryMap isOldObject: loadedOldObj).
+	self assert: (memory getMemoryMap isPermanentObject: loadedPermObj).
+
+	interpreter initStackPages.
+	memory fullGC.
+
+	loadedOldObj := memory splObj: 4.
+	self
+		assert: (memory fetchPointer: 0 ofObject: loadedPermObj)
+		equals: loadedOldObj
 ]
 
 { #category : 'tests' }
