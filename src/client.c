@@ -189,7 +189,7 @@ vm_main(int argc, const char** argv, const char** env)
 	if(parameters.isInteractiveSession && parameters.isDefaultImage && !parameters.defaultImageFound &&
 		!vm_file_dialog_is_nop())
 	{
-		VMFileDialog fileDialog;
+		VMFileDialog fileDialog = {0};
 		fileDialog.title = "Select Pharo Image to Open";
 		fileDialog.message = "Choose an image file to execute";
 		fileDialog.filterDescription = "Pharo Images (*.image)";
@@ -200,17 +200,20 @@ vm_main(int argc, const char** argv, const char** env)
 		if(!fileDialog.succeeded)
 		{
 			vm_file_dialog_destroy(&fileDialog);
+			vm_parameters_destroy(&parameters);
 			return 0;
 		}
 
-		parameters.imageFileName = strdup(fileDialog.selectedFileName);
+		char *selectedImage = strdup(fileDialog.selectedFileName);
 		vm_file_dialog_destroy(&fileDialog);
-		if(!parameters.imageFileName)
+		if(!selectedImage)
 		{
 			logError("Out of memory duplicating selected image path.\n");
 			vm_parameters_destroy(&parameters);
 			return 1;
 		}
+		free(parameters.imageFileName);
+		parameters.imageFileName = selectedImage;
 		parameters.isDefaultImage = false;
 	}
 	int exitCode = vm_main_with_parameters(&parameters);
