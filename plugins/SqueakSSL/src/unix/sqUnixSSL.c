@@ -251,6 +251,8 @@ sqInt sqConnectSSL(sqInt handle, char* srcBuf, sqInt srcLen, char *dstBuf, sqInt
 		SSL_set_connect_state(ssl->ssl);
 	}
 
+	if(ssl->ssl == NULL) return SQSSL_INVALID_STATE;
+
 	logTrace("sqConnectSSL: BIO_write %ld bytes\n", (long)srcLen);
 
 
@@ -387,6 +389,8 @@ sqInt sqAcceptSSL(sqInt handle, char* srcBuf, sqInt srcLen, char *dstBuf, sqInt 
 		logTrace("sqAcceptSSL: setting accept state\n");
 		SSL_set_accept_state(ssl->ssl);
 	}
+
+	if(ssl->ssl == NULL) return SQSSL_INVALID_STATE;
 
 	logTrace("sqAcceptSSL: BIO_write %ld bytes\n", (long)srcLen);
 
