@@ -260,6 +260,7 @@ Invariants (far from an exhaustive list; I'm adding to this as they arise; pleas
 On image load no object contains a forwarding pointer, and the image contains no forwarders. True because
 a) the SpurBootstrap eliminates forwarders before saving its transformed image
 b) snapshot does a fullGC which will follow forwarding pointers.
+The exception is perm space: perm forwarders are never freed (perm objects that refer to them are not scanned), so they are saved, and swizzling updates their target in slot 0.
 This is checked with an assert in swizzleFieldsOfObject:/lastPointerOfWhileSwizzling:.
 
 classTableIndex ranges from classTablePageSize to classTableMask, since the first page is reserved for system classes, and the VM won't assign classes there-in.
@@ -8592,12 +8593,16 @@ SpurMemoryManager >> lastPointerOfWhileSwizzling: objOop [
 	 Does not examine the stack pointer of contexts to be sure to swizzle
 	 the nils that fill contexts on snapshot.
 	 It is invariant that on image load no object contains a forwarding pointer,
-	 and the image contains no forwarders (see class comment)."
+	 and the image contains no forwarders (see class comment), except in perm space:
+	 perm forwarders are never freed, so they are saved. Their slot 0 holds their
+	 target, which must be swizzled like any other pointer."
 	<api>
 	<inline: true>
 	| fmt header |
 	fmt := self formatOf: objOop.
-	self assert: fmt ~= self forwardedFormat.
+	fmt = self forwardedFormat ifTrue:
+		[self assert: (self getMemoryMap isPermanentObject: objOop).
+		 ^self baseHeaderSize "slot 0, the target"].
 	fmt <= self lastPointerFormat ifTrue:
 		[^(self numSlotsOf: objOop) - 1 * self bytesPerOop + self baseHeaderSize  "all pointers"].
 	fmt < self firstCompiledMethodFormat ifTrue: [^0]. "no pointers"
