@@ -6381,7 +6381,7 @@ SpurMemoryManager >> growOldSpaceByAtLeast: minAmmount callingOperation: aString
 
 	start := coInterpreter ioUTCMicrosecondsNow.
 	(segmentManager addSegmentOfSize: ammount)
-		ifNil: [ ^ 0 ]
+		ifNil: [ ^ nil ]
 		ifNotNil: [ :segInfo |
 				| freeChunk |
 				self assimilateNewSegment: segInfo.
