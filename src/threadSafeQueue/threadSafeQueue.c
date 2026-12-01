@@ -29,6 +29,9 @@ typedef struct __TSQueueNode {
  *  Returns a pointer to the newly created queue
  **/
 TSQueue *threadsafe_queue_new(Semaphore *semaphore) {
+	if (semaphore == NULL) {
+		return NULL;
+	}
 	Semaphore* mutex;
 	mutex = platform_semaphore_new(1);
 	if (mutex == NULL) {
