@@ -25,8 +25,10 @@ vm_file_dialog_run_modal_open(VMFileDialog *dialog)
 
     // No image file is specified. Display the file open dialog.
     NSOpenPanel *panel = [NSOpenPanel openPanel];
-    panel.title = [NSString stringWithUTF8String: dialog->title];
-    panel.message = [NSString stringWithUTF8String: dialog->message];
+    if(dialog->title)
+        panel.title = [NSString stringWithUTF8String: dialog->title];
+    if(dialog->message)
+        panel.message = [NSString stringWithUTF8String: dialog->message];
     panel.canChooseFiles = YES;
     panel.canChooseDirectories = NO;
     panel.allowsMultipleSelection = NO;
