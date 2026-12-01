@@ -676,6 +676,7 @@ sqInt sqLocGetTimezoneOffset(void)
 {
   time_t now = time(0);
   struct tm localNow;
+  tzset();
   if (localtime_r(&now, &localNow) == NULL)
     return 0;
 
@@ -698,6 +699,7 @@ sqInt sqLocDaylightSavings(void)
 {
   time_t now = time(0);
   struct tm localNow;
+  tzset();
   if (localtime_r(&now, &localNow) == NULL)
     return 0;
   return localNow.tm_isdst > 0;
