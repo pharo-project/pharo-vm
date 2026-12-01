@@ -32,6 +32,15 @@ PrimitiveWithDepth(primitiveGetCallbackInvocationUserData, 2){
     callbackInvocation = (CallbackInvocation *)getHandler(receiver);
     checkFailed();
 
+	if(callbackInvocation == NULL){
+		primitiveFail();
+		return;
+	}
+	if(callbackInvocation->callback->userData == NULL){
+		primitiveEndReturn(nilObject());
+		return;
+	}
+
 	sqInt returnValue = stringForCString((char*)callbackInvocation->callback->userData);
 	if(!returnValue){
 		primitiveFailFor(PrimErrNoMemory);
@@ -188,6 +197,7 @@ PrimitiveWithDepth(primitiveRegisterCallback, 3){
 
     writeAddress(callbackHandle, callback);
     if(failed()){
+    	setHandler(receiver, NULL);
     	callback_release(callback);
     	return;
     }
