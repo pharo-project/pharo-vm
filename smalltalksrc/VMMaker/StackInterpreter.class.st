@@ -6418,10 +6418,12 @@ StackInterpreter >> followForwardingPointersInStackZone: theBecomeEffectsFlags [
 			oldMethod := method.
 			method := objectMemory followForwarded: method.
 			"instructionPointer points into method only while the interpreter runs it.
-			 When it runs a primitive for machine code, it is the machine code return pc."
+			 When it runs a primitive for machine code, it is the machine code return pc.
+			 Test it against the old method: it is where the pc points, and a forwarder keeps
+			 the size of the object it was (the new method can be shorter after a become)."
 			theIP := self oopForPointer: instructionPointer.
 			(theIP >= oldMethod and: [
-				 theIP - oldMethod < ((objectMemory addressAfter: method) - method) ])
+				 theIP < (objectMemory addressAfter: oldMethod) ])
 				ifTrue: [
 					instructionPointer := self pointerForOop:
 						                      method + (theIP - oldMethod) ] ].
