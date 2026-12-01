@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include "NewFile.h"
 
 #include <unistd.h>
@@ -17,6 +18,8 @@ struct NewDirectory_s
 static char *
 makeCStringWithFixedString(const char *string, size_t stringSize)
 {
+    if((!string && stringSize > 0) || stringSize == SIZE_MAX)
+        return NULL;
     char *cstring = malloc(stringSize + 1);
     if(!cstring)
         return NULL;
