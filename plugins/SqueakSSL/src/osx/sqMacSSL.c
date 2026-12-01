@@ -521,6 +521,10 @@ sqInt sqDestroySSL(sqInt handle)
         free(ssl->serverName);
         ssl->serverName = NULL;
     }
+    if (ssl->dataBuf) {
+        free(ssl->dataBuf);
+        ssl->dataBuf = NULL;
+    }
 
     free(ssl);
     handleBuf[handle] = NULL;
