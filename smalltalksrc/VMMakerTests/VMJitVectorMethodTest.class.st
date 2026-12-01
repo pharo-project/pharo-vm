@@ -15,18 +15,6 @@ VMJitVectorMethodTest class >> wordSizeParameters [
 	^ self wordSize64SIMDParameters
 ]
 
-{ #category : 'as yet unclassified' }
-VMJitVectorMethodTest >> addVector: arg1 with: arg2 intoVector: arg3 [
-
-	| tmp1 tmp2 |
-	tmp1 := 0.
-	tmp2 := 2.
-	[ tmp2 == tmp1 ] whileFalse: [
-			arg3.
-			tmp1 := tmp1 + 2 ].
-	^ arg3
-]
-
 { #category : 'helpers' }
 VMJitVectorMethodTest >> initStack [
 
@@ -71,7 +59,7 @@ VMJitVectorMethodTest >> testJitCompiledFloat32VectorAddition [
 	y := self new32BitIndexableFromArray: #(10.0 20.0 30.0 40.0 50.0 60.0 70.0 80.0).
 	z := self new32BitIndexableOfSize: 8.
 
-	cm := IRBuilder buildMethod: [ :builder |"TODO handle arrays with an odd number of elements"
+	cm := OCIRBuilder buildMethod: [ :builder |"TODO handle arrays with an odd number of elements"
 		builder
 				numArgs: 3;
 				addTemps: { #firstVector. #secondVector. #thirdVector. #i. #end };
@@ -108,7 +96,13 @@ VMJitVectorMethodTest >> testJitCompiledFloat32VectorAddition [
 				returnTop
 		 ].
 
-	self class addSelector: #addVector:with:intoVector: withMethod: cm.
+	cm selector: #addVector:with:intoVector:.
+
+	self class methodInstaller
+		logged: false;
+		changeStamp: DateAndTime now;
+		protocol: Protocol unclassified;
+		install: cm into: self class compiler: nil.
 
 	callingMethod := self jitMethod: (self findMethod: #addVector:with:intoVector:).
 
@@ -148,7 +142,7 @@ VMJitVectorMethodTest >> testJitCompiledFloat64VectorAddition [
 	y := self new64BitIndexableFromArray: (firstTerm collect: [:i | i * 10]).
 	z := self new64BitIndexableOfSize: size.
 
-	cm := IRBuilder buildMethod: [ :builder | "TODO handle arrays with an odd number of elements"
+	cm := OCIRBuilder buildMethod: [ :builder | "TODO handle arrays with an odd number of elements"
 		      builder
 			      numArgs: 3;
 			      addTemps:
@@ -185,7 +179,13 @@ VMJitVectorMethodTest >> testJitCompiledFloat64VectorAddition [
 			      pushTemp: #thirdVector;
 			      returnTop ].
 
-	self class addSelector: #addVector:with:intoVector: withMethod: cm.
+	cm selector: #addVector:with:intoVector:.
+
+	self class methodInstaller
+		logged: false;
+		changeStamp: DateAndTime now;
+		protocol: Protocol unclassified;
+		install: cm into: self class compiler: nil.
 
 	callingMethod := self jitMethod:
 		                 (self findMethod: #addVector:with:intoVector:).
@@ -259,8 +259,14 @@ VMJitVectorMethodTest >> testOnStackReplacementForLongRunningVectorAddMethod [
 			      jumpAheadTarget: #exit;
 			      pushTemp: #thirdVector;
 			      returnTop ].
+		
+	cm selector: #addVector:with:intoVector:.
 
-	self class addSelector: #addVector:with:intoVector: withMethod: cm.
+	self class methodInstaller
+		logged: false;
+		changeStamp: DateAndTime now;
+		protocol: Protocol unclassified;
+		install: cm into: self class compiler: nil.
 
 	callingMethod := self createMethodOopFromHostMethod:
 		                 (self findMethod: #addVector:with:intoVector:).

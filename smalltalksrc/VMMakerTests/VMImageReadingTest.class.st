@@ -14,6 +14,23 @@ Class {
 }
 
 { #category : 'utilities' }
+VMImageReadingTest >> buildFreshSimulator [
+
+	environmentBuilder := VMSimulatedEnvironmentBuilder new.
+	environmentBuilder
+		interpreterClass: self interpreterClass;
+		objectMemoryClass: self memoryClass;
+		initializationOptions: self initializationOptions;
+		wordSize: self wordSize;
+		useComposedImageFormatAsDefault: useComposedImageFormat.
+
+	environmentBuilder doBuildSimulator.
+
+	interpreter := environmentBuilder interpreter.
+	memory := environmentBuilder objectMemory
+]
+
+{ #category : 'utilities' }
 VMImageReadingTest >> changeStartAddressOfPermSpaceTo: newAddress [
 
 	| file contents oldAddress |
@@ -55,23 +72,29 @@ VMImageReadingTest >> initializeMinPermSpaceSize [
 { #category : 'utilities' }
 VMImageReadingTest >> loadImage [
 
-	environmentBuilder := VMSimulatedEnvironmentBuilder new.
-	environmentBuilder 
-		interpreterClass: self interpreterClass;
-		objectMemoryClass: self memoryClass;
-	 	initializationOptions: self initializationOptions;
-		wordSize: self wordSize;
-		useComposedImageFormatAsDefault: useComposedImageFormat.
-
-	environmentBuilder doBuildSimulator.
-
-	interpreter := environmentBuilder interpreter.
-	memory := environmentBuilder objectMemory.
+	self buildFreshSimulator.
 	
 	memory setUseMMapWhenPossible: useMMap.
 	minPermSpaceSize > 0 ifTrue: [ self initializeMinPermSpaceSize ].
 	
 	interpreter openOn: self imageFileName extraMemory: 0.
+]
+
+{ #category : 'utilities' }
+VMImageReadingTest >> loadImageHeaderOnly [
+	"Load only the header of the saved image, as the VM does before allocating the heap
+	 (see SpurImageReader>>#readImageFromFile:StartingAt:).
+	 At this point specialObjectsOop holds the address read from the header,
+	 but the heap is not mapped yet."
+
+	| reader |
+	self buildFreshSimulator.
+
+	reader := imageReaderClass
+		          newWithMemory: memory
+		          andInterpreter: interpreter.
+	reader loadHeaderToMemory:
+		(reader readHeaderFromImage: self imageFileName)
 ]
 
 { #category : 'query' }
@@ -162,6 +185,24 @@ VMImageReadingTest >> testLoadingEmptyPermanentSpaceWithMinPermSpaceSize [
 	self assert: map permSpaceStart equals: map fixedPermSpaceStart.
 	self assert: map permSpaceSize equals: minPermSpaceSize.
 	self assert: memory permSpaceFreeStart equals: map permSpaceStart
+]
+
+{ #category : 'tests' }
+VMImageReadingTest >> testLoadingImageHeaderDoesNotMarkHeapAsInitialized [
+
+	self saveImage.
+	self loadImageHeaderOnly.
+
+	self deny: memory isHeapInitialized
+]
+
+{ #category : 'tests' }
+VMImageReadingTest >> testLoadingImageMarksHeapAsInitialized [
+
+	self saveImage.
+	self loadImage.
+
+	self assert: memory isHeapInitialized
 ]
 
 { #category : 'tests - mmap' }
@@ -320,6 +361,28 @@ VMImageReadingTest >> testMovingObjectsToPermSpaceReduceOldSpace [
 
 	self assert: (self metadataFrom: 'seg0.ston') fileSize equals: finalSegmentSize.
 	self assert: (self metadataFrom: 'permSpace.ston') fileSize equals: finalPermSpaceSize
+]
+
+{ #category : 'tests' }
+VMImageReadingTest >> testPrintAllStacksBeforeLoadingTheHeapDoesNotFail [
+	"An error raised while allocating the heap prints all the stacks.
+	 It should not crash because the heap is not loaded yet (issue #1112)."
+
+	self saveImage.
+	self loadImageHeaderOnly.
+
+	self shouldnt: [ interpreter printAllStacks ] raise: Error
+]
+
+{ #category : 'tests' }
+VMImageReadingTest >> testPrintCallStackBeforeLoadingTheHeapDoesNotFail [
+	"A crash while allocating the heap prints the call stack.
+	 It should not crash because the heap is not loaded yet (issue #1112)."
+
+	self saveImage.
+	self loadImageHeaderOnly.
+
+	self shouldnt: [ interpreter printCallStack ] raise: Error
 ]
 
 { #category : 'tests' }
