@@ -32,7 +32,7 @@ int threadIDCount = 0;
 EXPORT(void) logErrorFromGetLastError(char* message){
 	DWORD errorCode = GetLastError();
 	char* errorMessage = formatMessageFromErrorCode(errorCode);
-	logError("%s: %d, %s", message, errorCode, errorMessage);
+	logError("%s: %d, %s", message, errorCode, errorMessage ? errorMessage : "unknown error");
 	free(errorMessage);
 }
 
@@ -61,7 +61,11 @@ EXPORT(char*) formatMessageFromErrorCode(int errorCode){
 		return NULL;
 	}
 
-	WideCharToMultiByte(CP_UTF8, 0, wideBuffer, -1, buffer, requiredSize, NULL, 0);
+	if(WideCharToMultiByte(CP_UTF8, 0, wideBuffer, -1, buffer, requiredSize, NULL, 0) <= 0){
+		free(buffer);
+		LocalFree(wideBuffer);
+		return NULL;
+	}
 
 	LocalFree(wideBuffer);
 
