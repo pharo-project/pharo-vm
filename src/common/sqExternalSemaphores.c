@@ -103,7 +103,13 @@ ioSetMaxExtSemTableSize(int n)
 	if (numSignalRequests < n) {
 		int sz = 1 << highBit(n-1);
 		assert(sz >= n);
-		signalRequests = realloc(signalRequests, sz * sizeof(SignalRequest));
+		SignalRequest *newRequests = realloc(signalRequests, sz * sizeof(SignalRequest));
+		if (!newRequests) {
+			logError("ioSetMaxExtSemTableSize: failed to allocate %zu bytes for external semaphore table\n",
+				(size_t)sz * sizeof(SignalRequest));
+			return;
+		}
+		signalRequests = newRequests;
 		memset(signalRequests + numSignalRequests,
 				0,
 				(sz - numSignalRequests) * sizeof(SignalRequest));
