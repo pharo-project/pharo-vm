@@ -17,16 +17,30 @@ EXPORT(VMErrorCode)
 vm_path_get_current_working_dir_into(char *target, size_t targetSize)
 {
 #ifdef _WIN32
-    DWORD tempBufferSize = GetCurrentDirectoryW(0, NULL) + 1; // for \0
+    if(!target || targetSize == 0) {
+        return VM_ERROR;
+    }
+    DWORD requiredSize = GetCurrentDirectoryW(0, NULL);
+    if(requiredSize == 0) {
+        return VM_ERROR;
+    }
+    DWORD tempBufferSize = requiredSize + 1; // for \0
 	WCHAR *tempBuffer = (WCHAR*)calloc(tempBufferSize, sizeof(WCHAR));
     if(!tempBuffer) {
         return VM_ERROR_OUT_OF_MEMORY;
     }
-    GetCurrentDirectoryW(tempBufferSize, tempBuffer);
+    DWORD writtenSize = GetCurrentDirectoryW(tempBufferSize, tempBuffer);
+    if(writtenSize == 0 || writtenSize >= tempBufferSize) {
+        free(tempBuffer);
+        return VM_ERROR;
+    }
 
-    WideCharToMultiByte(CP_UTF8, 0, tempBuffer, tempBufferSize, target, targetSize, NULL, FALSE);
+    if(WideCharToMultiByte(CP_UTF8, 0, tempBuffer, -1, target, (int)targetSize, NULL, FALSE) <= 0) {
+        free(tempBuffer);
+        return VM_ERROR;
+    }
 	free(tempBuffer);
-	target[targetSize - 1] = 0; // CHECK ME: Is this really needed?
+	target[targetSize - 1] = 0;
 #else
     if(getcwd(target, targetSize) == NULL) {
         return VM_ERROR;
@@ -241,6 +255,9 @@ vm_path_find_files_with_extension_in_folder(const char *searchPath, const char *
     struct dirent *entry;
     int result = 0;
     bool hasPreviousOutput = *imagePathBuffer != 0;
+    if(!searchPath || !extension)
+        return 0;
+
     DIR *dir = opendir(searchPath);
     if(!dir)
         return 0;
@@ -249,7 +266,7 @@ vm_path_find_files_with_extension_in_folder(const char *searchPath, const char *
     {
         char *name = entry->d_name;
         char *fileExtension = strrchr(name, '.');
-        if(!extension)
+        if(!fileExtension)
             continue;
 
         if(strcmp(fileExtension, extension) != 0)
