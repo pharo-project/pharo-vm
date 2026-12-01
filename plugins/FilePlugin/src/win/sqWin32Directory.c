@@ -301,6 +301,11 @@ sqInt dir_Lookup(char *pathString, sqInt pathLength, sqInt index,
   }
   
   /* convert the path name into a null-terminated C string */
+  if (MultiByteToWideChar(CP_UTF8, 0, pattern, patternLength, NULL, 0) >= 32767) {
+    free(pattern);
+    lastStringLength = 0;
+    FAIL();
+  }
   ALLOC_WIN32_PATH(win32Path, pattern, patternLength);
   free(pattern);
 
@@ -436,6 +441,10 @@ sqInt dir_EntryLookup(char *pathString, sqInt pathLength, char* nameString, sqIn
   memcpy(fullPath+fullPathLength-nameStringLength,nameString,nameStringLength);
   
   /* convert the path name into a null-terminated C string */
+  if (MultiByteToWideChar(CP_UTF8, 0, fullPath, fullPathLength, NULL, 0) >= 32767) {
+    free(fullPath);
+    FAIL();
+  }
   ALLOC_WIN32_PATH(win32Path, fullPath, fullPathLength);
   free(fullPath);
   
