@@ -802,6 +802,7 @@ sqInt sqSetStringPropertySSL(sqInt handle, int propID, char* propName,
 
     if (propLen) {
         property = malloc(propLen + 1);
+        if (property == NULL) return 0;
         memcpy(property, propName, propLen);
         property[propLen] = '\0';
     }
