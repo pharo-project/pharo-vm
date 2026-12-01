@@ -197,7 +197,7 @@ vm_main(int argc, const char** argv, const char** env)
 		fileDialog.defaultFileNameAndPath = DEFAULT_IMAGE_NAME;
 
 		error = vm_file_dialog_run_modal_open(&fileDialog);
-		if(!fileDialog.succeeded)
+		if(!fileDialog.succeeded || !fileDialog.selectedFileName)
 		{
 			vm_file_dialog_destroy(&fileDialog);
 			vm_parameters_destroy(&parameters);
