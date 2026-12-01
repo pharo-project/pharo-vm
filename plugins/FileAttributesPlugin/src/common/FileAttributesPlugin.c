@@ -745,6 +745,7 @@ primitiveOpendir(void)
 	}
 	resultOop = processDirectory(faPath);
 	if (failed()) {
+		faCloseDirectory(faPath);
 		free(faPath);
 		return primitiveFailureCode();
 	}
@@ -763,6 +764,11 @@ primitiveOpendir(void)
 	memcpy(addressOopArrayPointer, aMachineAddress, structSize);
 	dirOop = addressOop;
 	l1:	/* end objectFromStruct:size: */;
+	if (failed()) {
+		faCloseDirectory(faPath);
+		free(faPath);
+		return primitiveFailureCode();
+	}
 
 	return (storePointerofObjectwithValue(2, resultOop, dirOop),
 		methodReturnValue(resultOop));

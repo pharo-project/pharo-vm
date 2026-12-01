@@ -748,6 +748,7 @@ FileAttributesPlugin >> primitiveOpendir [
 		^interpreterProxy primitiveFailForOSError: status].
 	resultOop := self processDirectory: faPath.
 	interpreterProxy failed ifTrue: [
+		self faCloseDirectory: faPath.
 		self free: faPath.
 		^interpreterProxy primitiveFailureCode ].
 
@@ -757,6 +758,10 @@ FileAttributesPlugin >> primitiveOpendir [
 	faPathPtr faPath: faPath.
 	self remapOop: resultOop in:
 		[ dirOop := self objectFromStruct: (self addressOf: faPathPtr) size: self sizeOfFaPathPtr ].
+	interpreterProxy failed ifTrue: [
+		self faCloseDirectory: faPath.
+		self free: faPath.
+		^interpreterProxy primitiveFailureCode ].
 
 	^interpreterProxy 
 		storePointer: 2 ofObject: resultOop withValue: dirOop;
