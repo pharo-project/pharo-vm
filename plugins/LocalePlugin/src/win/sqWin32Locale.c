@@ -38,7 +38,8 @@ void	sqLocGetCountryInto(char * str) {
 	int length;
 	length = GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_SISO3166CTRYNAME,currString, 6);
 	if (length > 1) {
-		strncpy(str, currString, length - 1);
+		int copyLen = (length - 1 > 3) ? 3 : (length - 1);
+		strncpy(str, currString, copyLen);
 	}
 
 }
@@ -53,7 +54,8 @@ void	sqLocGetLanguageInto(char * str) {
 	int length;
 	length = GetLocaleInfoA(LOCALE_USER_DEFAULT,LOCALE_SISO639LANGNAME,currString, 6);
 	if (length > 1) {
-		strncpy(str, currString, length - 1);
+		int copyLen = (length - 1 > 3) ? 3 : (length - 1);
+		strncpy(str, currString, copyLen);
 	}
 }
 
