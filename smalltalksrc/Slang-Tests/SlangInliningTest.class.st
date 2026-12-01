@@ -344,6 +344,24 @@ SlangInliningTest >> testCollectStatementsForInliningInMethodWithAvoidedSelector
 ]
 
 { #category : 'inlining-simple' }
+SlangInliningTest >> testCreatedBuiltinSendNodeIsSubstitutableWithoutPrepareMethod [
+
+	| caller target builtinSend |
+	caller := ccg methodNamed: #methodA.
+	target := ccg methodNamed: #methodB:.
+	builtinSend := TSendNode
+		               receiver: (TConstantNode value: 1)
+		               selector: #+
+		               arguments: { (TConstantNode value: 2) }.
+
+	self assert: (caller
+			 isNode: builtinSend
+			 substitutableFor: 'anArg'
+			 inMethod: target
+			 in: ccg)
+]
+
+{ #category : 'inlining-simple' }
 SlangInliningTest >> testInlineInSwitchRemovesReturnStatement [
 
 	| method codeGenerator methodToBeInlined theSwitch firstCaseConstantExpression firstCase firstCaseLabels |
