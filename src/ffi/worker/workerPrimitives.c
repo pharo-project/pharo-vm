@@ -22,7 +22,10 @@ PrimitiveWithDepth(primitiveCreateWorker, 2) {
     }
 
     setHandler(receiver, worker);
-    checkFailed();
+    if(failed()){
+    	worker_release(worker);
+    	return;
+    }
 
     primitiveEnd();
 }
@@ -42,6 +45,11 @@ PrimitiveWithDepth(primitiveReleaseWorker, 2) {
 
     worker = getHandler(receiver);
     checkFailed();
+
+    if(worker == NULL){
+    	primitiveFail();
+    	return;
+    }
 
     worker_release(worker);
 
