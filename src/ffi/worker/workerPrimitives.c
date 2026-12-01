@@ -17,12 +17,15 @@ PrimitiveWithDepth(primitiveCreateWorker, 2) {
     worker = worker_new();
 
     if(worker == NULL){
-    	failed();
+    	primitiveFail();
     	return;
     }
 
     setHandler(receiver, worker);
-    checkFailed();
+    if(failed()){
+    	worker_release(worker);
+    	return;
+    }
 
     primitiveEnd();
 }
@@ -42,6 +45,11 @@ PrimitiveWithDepth(primitiveReleaseWorker, 2) {
 
     worker = getHandler(receiver);
     checkFailed();
+
+    if(worker == NULL){
+    	primitiveFail();
+    	return;
+    }
 
     worker_release(worker);
 
@@ -100,9 +108,16 @@ PrimitiveWithDepth(primitivePerformWorkerCall, 2) {
 
     worker = (Worker *)getHandler(receiver);
     checkFailed();
+    if(worker == NULL){
+        primitiveFail();
+        return;
+    }
 
     task = worker_task_new(externalFunction, cif, parameters, returnHolder, semaphoreIndex);
-    checkFailed();
+    if(task == NULL){
+        primitiveFail();
+        return;
+    }
 
     worker_dispatch_callout(worker, task);
     checkFailed();
