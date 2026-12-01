@@ -28,6 +28,7 @@
  *   DEALINGS IN THE SOFTWARE.
  */
 #include "JPEGReadWriter2Plugin.h"
+#include "jerror.h"
 #include <stdlib.h> /* abs */
 
 /*
@@ -56,6 +57,7 @@ primJPEGWriteImageonByteArrayformqualityprogressiveJPEGerrorMgrWriteScanlines(
 	pcinfo->err = jpeg_std_error(&pjerr->pub);
 	pjerr->setjmp_buffer = (jmp_buf *) malloc(sizeof(jmp_buf));
 	if (!pjerr->setjmp_buffer) {
+		pjerr->pub.msg_code = JERR_OUT_OF_MEMORY;
 		*destinationSizePtr = 0;
 		return;
 	}
@@ -160,6 +162,8 @@ primJPEGReadImagefromByteArrayonFormdoDitheringerrorMgrReadScanlines(
 	pcinfo->err = jpeg_std_error(&pjerr->pub);
 	pjerr->setjmp_buffer = (jmp_buf *) malloc(sizeof(jmp_buf));
 	if (!pjerr->setjmp_buffer) {
+		pjerr->pub.msg_code = JERR_OUT_OF_MEMORY;
+		jpeg_destroy_decompress(pcinfo);
 		return;
 	}
 	pjerr->pub.error_exit = error_exit;
@@ -306,6 +310,7 @@ primJPEGReadHeaderfromByteArraysizeerrorMgrReadHeader(
 	pcinfo->err = jpeg_std_error(&pjerr->pub);
 	pjerr->setjmp_buffer = (jmp_buf *) malloc(sizeof(jmp_buf));
 	if (!pjerr->setjmp_buffer) {
+		pjerr->pub.msg_code = JERR_OUT_OF_MEMORY;
 		return;
 	}
 	pjerr->pub.error_exit = error_exit;
