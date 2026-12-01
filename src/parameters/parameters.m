@@ -39,7 +39,9 @@ EXPORT(void) fillParametersFromPList(VMParameters* parameters){
 	if(mainBundle == NULL)
 		return;
 
-	CFStringGetCString((CFStringRef)[[NSBundle mainBundle] bundlePath], mainBundlePath, FILENAME_MAX + 1, kCFStringEncodingUTF8);
+	mainBundlePath[0] = '\0';
+	NSString *bundlePath = [[NSBundle mainBundle] bundlePath];
+	bool hasMainBundlePath = (bundlePath != nil) && CFStringGetCString((CFStringRef)bundlePath, mainBundlePath, FILENAME_MAX + 1, kCFStringEncodingUTF8);
 
 	logLevelRef = CFBundleGetValueForInfoDictionaryKey(mainBundle, CFSTR("PharoLogLevel"));
 
@@ -62,7 +64,7 @@ EXPORT(void) fillParametersFromPList(VMParameters* parameters){
 
 			if(fileExists(parameters->imageFileName)){
 				parameters->defaultImageFound = true;
-			}else{
+			}else if(hasMainBundlePath){
 				snprintf(fileNameBuffer, FILENAME_MAX + 1, "%s/Contents/Resources/%s", mainBundlePath, parameters->imageFileName);
 				if(fileExists(fileNameBuffer)){
 					char *resolvedPath = strdup(fileNameBuffer);
@@ -134,8 +136,8 @@ EXPORT(void) fillParametersFromPList(VMParameters* parameters){
 			if(value != NULL){
 				char* valueString = calloc(1, 255+1);
 				if(valueString != NULL){
-					CFStringGetCString(value, valueString, 255 + 1, kCFStringEncodingUTF8);
-					if(vm_parameter_vector_insert_from(&parameters->imageParameters, 1, (const char**) &valueString) != VM_SUCCESS){
+					if(!CFStringGetCString(value, valueString, 255 + 1, kCFStringEncodingUTF8)
+						|| vm_parameter_vector_insert_from(&parameters->imageParameters, 1, (const char**) &valueString) != VM_SUCCESS){
 						free(valueString);
 					}
 				}
