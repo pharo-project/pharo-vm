@@ -26,6 +26,7 @@
 * Create the mourn queue on demand when queueing a mourner by @VincentBlondeau in https://github.com/pharo-project/pharo-vm/pull/1167
 * Mark obj stack pages allocated between marking and sweeping by @VincentBlondeau in https://github.com/pharo-project/pharo-vm/pull/1168
 * Reordering methods to follow Tonel order by @tesonep in https://github.com/pharo-project/pharo-vm/pull/1227
+* Fix NULL checks, int-to-pointer returns, and Win32 empty env var handling in vmGetEnv by @takano32 in https://github.com/pharo-project/pharo-vm/pull/1229
 
 ### New Contributors
 * @lopezca made their first contribution in https://github.com/pharo-project/pharo-vm/pull/1122
