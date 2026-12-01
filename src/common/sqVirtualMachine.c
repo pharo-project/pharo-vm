@@ -509,7 +509,7 @@ printPhaseTime(int phase)
 	if (phase == 1) {
 		time_t nowt;
 		struct tm nowtm;
-		char timebuf[32];
+		char timebuf[128];
 		printTimes = 1;
 		nowt = time(0);
 #if defined(_WIN32)
