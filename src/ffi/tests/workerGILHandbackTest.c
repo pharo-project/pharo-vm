@@ -1,9 +1,14 @@
 /* Exercise the actual worker completion paths with a VM whose handback
  * bookkeeping is deliberately delayed until the worker waits for its ack. */
-#include "../src/worker/worker.c"
+#include "../worker/worker.c"
 
 #undef NDEBUG
 #include <assert.h>
+
+void logAssert(const char* fileName, const char* functionName, int line, char* msg) {
+    fprintf(stderr, "VM ASSERT %s:%s:%d %s\n", fileName, functionName, line, msg);
+    abort();
+}
 
 static VMGILContext *finishingContext;
 static WorkerTask *finishingTask;

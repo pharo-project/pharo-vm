@@ -9,7 +9,13 @@
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <unistd.h>
+
+void logAssert(const char* fileName, const char* functionName, int line, char* msg) {
+    fprintf(stderr, "VM ASSERT %s:%s:%d %s\n", fileName, functionName, line, msg);
+    abort();
+}
 
 typedef struct {
     TSQueue *queue;

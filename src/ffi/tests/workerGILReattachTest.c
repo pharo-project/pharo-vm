@@ -2,10 +2,15 @@
  * against the real worker runtime. The VM transitions are stubbed, but the
  * mailbox, queue-head policy and worker context restoration are the real code.
  */
-#include "../src/worker/worker.c"
+#include "../worker/worker.c"
 
 #undef NDEBUG
 #include <assert.h>
+
+void logAssert(const char* fileName, const char* functionName, int line, char* msg) {
+    fprintf(stderr, "VM ASSERT %s:%s:%d %s\n", fileName, functionName, line, msg);
+    abort();
+}
 
 #define MAX_QUEUED_TASKS 8
 

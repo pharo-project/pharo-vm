@@ -1,11 +1,16 @@
 /* Include the implementation to exercise its thread-local GIL state without
  * adding a test-only setter to the VM API. Unused sections are discarded. */
-#include "../src/worker/worker.c"
-#include "../src/callbacks/callbacks.c"
+#include "../worker/worker.c"
+#include "../callbacks/callbacks.c"
 
 /* VM headers redefine assert as a log-only check; test assertions must fail. */
 #undef NDEBUG
 #include <assert.h>
+
+void logAssert(const char* fileName, const char* functionName, int line, char* msg) {
+    fprintf(stderr, "VM ASSERT %s:%s:%d %s\n", fileName, functionName, line, msg);
+    abort();
+}
 
 static int directReturns;
 static int queuedReturns;
