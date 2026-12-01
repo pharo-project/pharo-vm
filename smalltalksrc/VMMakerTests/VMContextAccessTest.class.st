@@ -120,3 +120,68 @@ VMContextAccessTest >> testCloningTopContextHasCorrectSenderWhenItIsNil [
 	
 
 ]
+
+{ #category : 'tests' }
+VMContextAccessTest >> testPrimitiveContextAtFailsForImmediateReceiver [
+
+	interpreter initPrimCall.
+	interpreter argumentCount: 1.
+	interpreter push: (memory integerObjectOf: 42).
+	interpreter push: (memory integerObjectOf: 1).
+
+	interpreter primitiveContextAt.
+
+	self assert: interpreter primFailCode equals: PrimErrBadReceiver
+]
+
+{ #category : 'tests' }
+VMContextAccessTest >> testPrimitiveContextAtPutFailsForImmediateReceiver [
+
+	interpreter initPrimCall.
+	interpreter argumentCount: 2.
+	interpreter push: (memory integerObjectOf: 42).
+	interpreter push: (memory integerObjectOf: 1).
+	interpreter push: memory nilObject.
+
+	interpreter primitiveContextAtPut.
+
+	self assert: interpreter primFailCode equals: PrimErrBadReceiver
+]
+
+{ #category : 'tests' }
+VMContextAccessTest >> testPrimitiveContextSizeFailsForImmediateReceiver [
+
+	interpreter initPrimCall.
+	interpreter argumentCount: 0.
+	interpreter push: (memory integerObjectOf: 42).
+
+	interpreter primitiveContextSize.
+
+	self assert: interpreter primFailCode equals: PrimErrBadReceiver
+]
+
+{ #category : 'tests' }
+VMContextAccessTest >> testPrimitiveContextSizeFailsForNonContextObject [
+
+	| nonContext |
+	nonContext := self newOldSpaceObjectWithSlots: 1.
+	interpreter initPrimCall.
+	interpreter argumentCount: 0.
+	interpreter push: nonContext.
+
+	interpreter primitiveContextSize.
+
+	self assert: interpreter primFailCode equals: PrimErrBadReceiver
+]
+
+{ #category : 'tests' }
+VMContextAccessTest >> testPrimitiveContextXrayFailsForImmediateReceiver [
+
+	interpreter initPrimCall.
+	interpreter argumentCount: 0.
+	interpreter push: (memory integerObjectOf: 42).
+
+	interpreter primitiveContextXray.
+
+	self assert: interpreter primFailCode equals: PrimErrBadReceiver
+]
