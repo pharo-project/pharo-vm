@@ -451,7 +451,7 @@ VMMemoryMap >> extendPermObjectsSpaceBy: aSize [
 	 sqAllocateMemory would put the block elsewhere (on Windows it rounds the address up to 1 MB)
 	 and leak it, or map it over what is there (MAP_FIXED on Linux)."
 	(self allocateMemory: requestedSize ExactlyAt: self permSpaceEnd)
-		ifFalse: [ self logError: 'Could not extend perm space.'. ^ false ].
+		ifFalse: [ self logWarn: 'Could not extend perm space.'. ^ false ].
 	
 	self permSpaceEnd: self permSpaceEnd + requestedSize.	
 		
