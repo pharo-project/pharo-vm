@@ -183,28 +183,7 @@ void
 ioUpdateVMTimezone()
 {
 	updateMicrosecondClock();
-#ifdef HAVE_TM_GMTOFF
-	time_t utctt;
-	struct tm localNow;
-	utctt = (get64(utcMicrosecondClock) - MicrosecondsFrom1901To1970)
-				/ MicrosecondsPerSecond;
-	if (localtime_r(&utctt, &localNow) != NULL) {
-		vmGMTOffset = localNow.tm_gmtoff * MicrosecondsPerSecond;
-	}
-#else
-# ifdef HAVE_TIMEZONE
-	time_t utctt;
-	struct tm localNow;
-	extern long timezone;
-	utctt = (get64(utcMicrosecondClock) - MicrosecondsFrom1901To1970)
-				/ MicrosecondsPerSecond;
-	if (localtime_r(&utctt, &localNow) != NULL) {
-		vmGMTOffset = (((localNow.tm_isdst > 0) ? 3600 : 0) - timezone) * MicrosecondsPerSecond;
-	}
-# endif
-#endif
-
-#ifdef _WIN32
+#if defined(_WIN32)
   TIME_ZONE_INFORMATION timeZoneInformation;
   DWORD tzId = GetTimeZoneInformation(&timeZoneInformation);
   if(tzId == TIME_ZONE_ID_INVALID){
@@ -221,6 +200,25 @@ ioUpdateVMTimezone()
   // GetTimeZoneInformation defines UTC = local time + bias (in minutes),
   // so negate to obtain local - UTC.
   vmGMTOffset = -((long long)biasMinutes) * 60 * MicrosecondsPerSecond;
+#elif defined(HAVE_TM_GMTOFF)
+	time_t utctt;
+	struct tm localNow;
+	tzset();
+	utctt = (get64(utcMicrosecondClock) - MicrosecondsFrom1901To1970)
+				/ MicrosecondsPerSecond;
+	if (localtime_r(&utctt, &localNow) != NULL) {
+		vmGMTOffset = localNow.tm_gmtoff * MicrosecondsPerSecond;
+	}
+#elif defined(HAVE_TIMEZONE)
+	time_t utctt;
+	struct tm localNow;
+	extern long timezone;
+	tzset();
+	utctt = (get64(utcMicrosecondClock) - MicrosecondsFrom1901To1970)
+				/ MicrosecondsPerSecond;
+	if (localtime_r(&utctt, &localNow) != NULL) {
+		vmGMTOffset = (((localNow.tm_isdst > 0) ? 3600 : 0) - timezone) * MicrosecondsPerSecond;
+	}
 #endif
 
 }
