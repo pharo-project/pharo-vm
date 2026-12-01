@@ -59,7 +59,7 @@ vm_string_convert_utf8_to_utf16_size(const char *utf8String, size_t stringLength
     WCHAR *utf16String = (WCHAR*)calloc((size_t)requiredBufferSize + 1, sizeof(WCHAR));
     if(!utf16String)
         return NULL;
-    if(stringLength > 0 && MultiByteToWideChar(CP_UTF8, 0, utf8String, (int)stringLength, utf16String, requiredBufferSize + 1) <= 0) {
+    if(stringLength > 0 && MultiByteToWideChar(CP_UTF8, 0, utf8String, (int)stringLength, utf16String, requiredBufferSize) <= 0) {
         free(utf16String);
         return NULL;
     }
@@ -84,7 +84,7 @@ vm_string_convert_utf16_to_utf8(const uint16_t *utf16String)
     char *utf8String = (char*)calloc((size_t)requiredBufferSize + 1, 1);
     if(!utf8String)
         return NULL;
-    if(stringLength > 0 && WideCharToMultiByte(CP_UTF8, 0, utf16String, (int)stringLength, utf8String, requiredBufferSize + 1, NULL, FALSE) <= 0) {
+    if(stringLength > 0 && WideCharToMultiByte(CP_UTF8, 0, utf16String, (int)stringLength, utf8String, requiredBufferSize, NULL, FALSE) <= 0) {
         free(utf8String);
         return NULL;
     }
