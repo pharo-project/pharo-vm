@@ -320,15 +320,23 @@ do {
 	else {
 		status = FindNextFileW(aFaPath->directoryHandle, &aFaPath->findData);
 		if (status == 0) {
-			if (closeFind == 1)
+			if (closeFind == 1) {
 				FindClose(aFaPath->directoryHandle);
+				aFaPath->directoryHandle = 0;
+			}
 			return FA_NO_MORE_DATA;
 		}
 	}
 } while (!haveEntry);
 
 	status = faSetPlatFile(aFaPath, aFaPath->findData.cFileName);
-	if (status) return status;
+	if (status) {
+		if (closeFind == 1) {
+			FindClose(aFaPath->directoryHandle);
+			aFaPath->directoryHandle = 0;
+		}
+		return status;
+	}
 
 	return FA_SUCCESS;
 }
