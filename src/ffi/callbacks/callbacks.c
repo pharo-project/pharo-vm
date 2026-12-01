@@ -4,6 +4,9 @@
 TSQueue* callbackQueue = NULL;
 
 void queue_add_pending_callback(CallbackInvocation *callback) {
+	if(callbackQueue == NULL){
+		return;
+	}
 	threadsafe_queue_put(callbackQueue, callback);
 }
 
@@ -14,7 +17,7 @@ void initilizeCallbacks(int pharo_semaphore_index){
     }
     callbackQueue = threadsafe_queue_new(semaphore);
     if(callbackQueue == NULL){
-        pharo_semaphore_free(semaphore);
+        semaphore->free(semaphore);
     }
 }
 
