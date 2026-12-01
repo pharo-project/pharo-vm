@@ -751,6 +751,8 @@ StackInterpreterPrimitives >> primitiveContextAt [
 		 ^self].
 	index := objectMemory integerValueOf: index.
 	aContext := self stackValue: 1.
+	(objectMemory isNonImmediate: aContext) ifFalse:
+		[^self primitiveFailFor: PrimErrBadReceiver].
 	"Duplicating much of stObject:at:put: here allows stObject:at:put: to omit tests for contexts."
 	hdr := objectMemory baseHeader: aContext.
 	(objectMemory isContextHeader: hdr) ifFalse: "might be an instance of a subclass"
@@ -791,6 +793,8 @@ StackInterpreterPrimitives >> primitiveContextAtPut [
 	(objectMemory isIntegerObject: index) ifFalse:
 		[self primitiveFailFor: PrimErrBadArgument.
 		 ^self].
+	(objectMemory isNonImmediate: aContext) ifFalse:
+		[^self primitiveFailFor: PrimErrBadReceiver].
 	"Duplicating much of stObject:at:put: here allows stObject:at:put: to omit tests for contexts."
 	hdr := objectMemory baseHeader: aContext.
 	index := objectMemory integerValueOf: index.
