@@ -162,6 +162,7 @@ sqInt sqFileInit(void) {
   if (thisSession == 0) thisSession = 1;	/* don't use 0 */
 #endif
   win32Files = (HandleTable*) calloc(1, sizeof(HandleTable));
+  if (!win32Files) return 0;
   return 1;
 }
 
@@ -374,6 +375,9 @@ int checkIfReadConsoleWillBlock(HANDLE consoleHandle){
 	}
 
 	events = malloc(sizeof(INPUT_RECORD) * numberOfEvents);
+	if(!events){
+		return true;
+	}
 	if(PeekConsoleInput(consoleHandle, events, numberOfEvents, &numberOfEvents) == 0){
 		free(events);
 		return true;
