@@ -160,30 +160,37 @@ PrimitiveWithDepth(primitiveRegisterCallback, 3){
 
     callback = callback_new(runner, parameters, count, returnType);
     checkFailed();
+    callback->userData = NULL;
 
-    if(debugString == nilObject()){
-    	callback->userData = NULL;
-    }else{
+    if(debugString != nilObject()){
     	const char *debugCString = readString(debugString);
     	if(debugCString == NULL){
     		callback_release(callback);
-    		primitiveFailFor(PrimErrNoMemory);
+    		primitiveFailFor(PrimErrBadArgument);
     		return;
     	}
-    	callback->userData = malloc(strlen(debugCString) + 1);
+    	sqInt debugLen = byteSizeOf(debugString);
+    	callback->userData = malloc((size_t)debugLen + 1);
     	if(callback->userData == NULL){
     		callback_release(callback);
     		primitiveFailFor(PrimErrNoMemory);
     		return;
     	}
-    	strcpy(callback->userData, debugCString);
+    	memcpy(callback->userData, debugCString, (size_t)debugLen);
+    	((char *)callback->userData)[debugLen] = '\0';
     }
 
     setHandler(receiver, callback->functionAddress);
-    checkFailed();
+    if(failed()){
+    	callback_release(callback);
+    	return;
+    }
 
     writeAddress(callbackHandle, callback);
-    checkFailed();
+    if(failed()){
+    	callback_release(callback);
+    	return;
+    }
 
     primitiveEnd();
 }
