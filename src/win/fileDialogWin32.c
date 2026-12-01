@@ -21,6 +21,9 @@ vm_file_dialog_run_modal_open(VMFileDialog *dialog)
     if(!dialog)
         return VM_ERROR_NULL_POINTER;
 
+    dialog->succeeded = false;
+    dialog->selectedFileName = NULL;
+
     // Convert the filter description and extension.
     WCHAR *filterDescription = vm_string_convert_utf8_to_utf16(dialog->filterDescription);
 	char *filterPattern = vm_string_concat("*", dialog->filterExtension);
