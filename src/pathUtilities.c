@@ -188,6 +188,9 @@ vm_path_join_into(char *target, size_t targetSize, const char *first, const char
 EXPORT(size_t)
 vm_path_find_files_with_extension_in_folder(const char *searchPath, const char *extension, char *imagePathBuffer, size_t imagePathBufferSize)
 {
+    if(!searchPath || !extension || !imagePathBuffer || imagePathBufferSize == 0)
+        return 0;
+
     WIN32_FIND_DATAW findFileData;
     HANDLE findHandle;
 
@@ -252,11 +255,12 @@ vm_path_find_files_with_extension_in_folder(const char *searchPath, const char *
 EXPORT(size_t)
 vm_path_find_files_with_extension_in_folder(const char *searchPath, const char *extension, char *imagePathBuffer, size_t imagePathBufferSize)
 {
+    if(!searchPath || !extension || !imagePathBuffer || imagePathBufferSize == 0)
+        return 0;
+
     struct dirent *entry;
     int result = 0;
     bool hasPreviousOutput = *imagePathBuffer != 0;
-    if(!searchPath || !extension)
-        return 0;
 
     DIR *dir = opendir(searchPath);
     if(!dir)
