@@ -230,14 +230,25 @@ VMMemoryMap >> allocateSegmentOfSize: ammount minAddress: minAddress resultsIn: 
 	 classified as permanent objects and could overlap permSpace. With the
 	 compressed layout of computeSpaceBases this bound is much closer than
 	 the 1TB window of the configured layout."
-	(self cCoerce: minAddress to: #usqInt) + sizeToRequest > permSpaceBase
+	((self cCoerce: minAddress to: #usqInt) >= permSpaceBase
+		or: [ sizeToRequest > (permSpaceBase - (self cCoerce: minAddress to: #usqInt)) ])
 		ifTrue: [
 			self
 				cCode: [ self logError: 'Cannot grow oldSpace into permSpace (%p)' _: permSpaceBase ]
 				inSmalltalk: [ "no logging in simulation" ].
 			segmentAddress := self cCode: [ 0 ] inSmalltalk: [ nil ] ]
 		ifFalse: [
-			segmentAddress := self allocateMemory: sizeToRequest BaseAddress: minAddress ].
+			segmentAddress := self allocateMemory: sizeToRequest BaseAddress: minAddress.
+			(segmentAddress notNil and: [ segmentAddress ~= 0 ]) ifTrue: [
+				((self cCoerce: segmentAddress to: #usqInt) >= permSpaceBase
+					or: [ sizeToRequest > (permSpaceBase - (self cCoerce: segmentAddress to: #usqInt)) ])
+					ifTrue: [
+						self
+							cCode: [
+								self logError: 'Allocated oldSpace segment (%p) crosses permSpace (%p)' _: segmentAddress _: permSpaceBase.
+								self sqDeallocateMemorySegmentAt: (self cCoerce: segmentAddress to: #'void *') OfSize: sizeToRequest ]
+							inSmalltalk: [ "no logging in simulation" ].
+						segmentAddress := self cCode: [ 0 ] inSmalltalk: [ nil ] ] ] ].
 	
 	blockWithAddressAndSegSize value: segmentAddress value: sizeToRequest.
 ]
