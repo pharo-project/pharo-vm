@@ -50,7 +50,11 @@ void worker_enter_callback(Runner* runner, CallbackInvocation* invocation){
 	 */
 
 	if(invocation->payload == NULL){
-		worker_run(worker);
+		if(pthread_equal(((Worker*)worker)->selfThread, pthread_self())){
+			worker_run(worker);
+		}else{
+			logError("Missing callback semaphore on foreign thread");
+		}
 		return;
 	}
 
@@ -79,6 +83,9 @@ void worker_callback_prepare(Runner* worker, CallbackInvocation *invocation){
 		invocation->payload = NULL;
 	}else{
 		invocation->payload = platform_semaphore_new(0);
+		if(invocation->payload == NULL){
+			logError("Failed to allocate callback semaphore");
+		}
 	}
 }
 
