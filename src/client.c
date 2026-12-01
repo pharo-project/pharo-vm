@@ -140,11 +140,13 @@ vm_main_with_parameters(VMParameters *parameters)
 	error = vm_path_get_current_working_dir_into(workingDirectoryBuffer, FILENAME_MAX+1);
 	if(error)
 	{
+		free(workingDirectoryBuffer);
 		logError("Failed to obtain the current working directory: %s\n", vm_error_code_to_string(error));
 		return 1;
 	}
 
 	logDebug("Working Directory %s", workingDirectoryBuffer);
+	free(workingDirectoryBuffer);
 
 	LOG_SIZEOF(int);
 	LOG_SIZEOF(long);
@@ -189,7 +191,7 @@ vm_main(int argc, const char** argv, const char** env)
 	if(parameters.isInteractiveSession && parameters.isDefaultImage && !parameters.defaultImageFound &&
 		!vm_file_dialog_is_nop())
 	{
-		VMFileDialog fileDialog;
+		VMFileDialog fileDialog = {0};
 		fileDialog.title = "Select Pharo Image to Open";
 		fileDialog.message = "Choose an image file to execute";
 		fileDialog.filterDescription = "Pharo Images (*.image)";
@@ -197,15 +199,24 @@ vm_main(int argc, const char** argv, const char** env)
 		fileDialog.defaultFileNameAndPath = DEFAULT_IMAGE_NAME;
 
 		error = vm_file_dialog_run_modal_open(&fileDialog);
-		if(!fileDialog.succeeded)
+		if(!fileDialog.succeeded || !fileDialog.selectedFileName)
 		{
 			vm_file_dialog_destroy(&fileDialog);
+			vm_parameters_destroy(&parameters);
 			return 0;
 		}
 
-		parameters.imageFileName = strdup(fileDialog.selectedFileName);
-		parameters.isDefaultImage = false;
+		char *selectedImage = strdup(fileDialog.selectedFileName);
 		vm_file_dialog_destroy(&fileDialog);
+		if(!selectedImage)
+		{
+			logError("Out of memory duplicating selected image path.\n");
+			vm_parameters_destroy(&parameters);
+			return 1;
+		}
+		free(parameters.imageFileName);
+		parameters.imageFileName = selectedImage;
+		parameters.isDefaultImage = false;
 	}
 	int exitCode = vm_main_with_parameters(&parameters);
 	vm_parameters_destroy(&parameters);
