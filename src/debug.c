@@ -100,9 +100,7 @@ EXPORT(void) logMessage(int level, const char* fileName, const char* functionNam
 	ltime = localtime_r(&now, &ltime_struct);
 #endif
 
-	if (ltime != NULL) {
-		strftime(timestamp, sizeof(timestamp), "%Y-%m-%d %H:%M:%S", ltime);
-	} else {
+	if (ltime == NULL || strftime(timestamp, sizeof(timestamp), "%Y-%m-%d %H:%M:%S", ltime) == 0) {
 		snprintf(timestamp, sizeof(timestamp), "0000-00-00 00:00:00");
 	}
 
