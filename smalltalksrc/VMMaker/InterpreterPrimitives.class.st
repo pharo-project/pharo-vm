@@ -3869,18 +3869,25 @@ InterpreterPrimitives >> primitiveStringReplace [
 							withValue: oop ].
 					mustRemember ifTrue: [ objectMemory possibleOldObjectStoreInto: array ] ]
 				ifFalse: [ 
+					| mustCheckPerm mustRemember oop |
+					"A perm destination needs the perm barrier for the non-perm heap values it gets.
+					 Decide once whether the destination is a perm object not remembered yet, then
+					 check the values while copying them."
+					mustCheckPerm := (objectMemory getMemoryMap isPermanentObject: array)
+						                 and: [ (objectMemory isRemembered: array) not ].
+					mustRemember := false.
 					start - 1 to: stop - 1 do: [ :i | 
+						oop := objectMemory fetchPointer: srcDelta + i ofObject: repl.
+						(mustCheckPerm and: [ 
+							 mustRemember not and: [ 
+								 objectMemory isPermStoreCheckNeededFor: oop ] ]) ifTrue: [ 
+							mustRemember := true ].
 						objectMemory
 							storePointerUnchecked: i
 							ofObject: array
-							withValue:
-							(objectMemory fetchPointer: srcDelta + i ofObject: repl) ].
-					"A perm destination needs the perm barrier for the non-perm heap values it got"
-					(objectMemory getMemoryMap isPermanentObject: array) ifTrue: [ 
-						start - 1 to: stop - 1 do: [ :i | 
-							objectMemory
-								possiblePermObjectStoreInto: array
-								value: (objectMemory fetchPointer: i ofObject: array) ] ] ] ]
+							withValue: oop ].
+					mustRemember ifTrue: [ 
+						objectMemory getFromPermToNewSpaceRememberedSet remember: array ] ] ]
 		ifFalse: [ 
 			(start >= 1 and: [ 
 				 start - 1 <= stop and: [ 
