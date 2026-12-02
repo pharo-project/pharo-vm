@@ -9,15 +9,18 @@ Class {
 { #category : 'tests' }
 VMRememberedSetTest >> testInitializeRememberedSetNonEmptyExitsOnInvalidOop [
 
-	| remSet exited |
+	| remSet |
 	remSet := memory fromOldSpaceRememberedSet.
-	memory rememberedSet: remSet rootIndex oop: (memory integerObjectOf: 1).
-	exited := false.
-	interpreter quitBlock: [ exited := true ].
+	memory
+		storePointerUnchecked: remSet rootIndex
+		ofObject: memory classTableRootObj
+		withValue: (memory integerObjectOf: 1).
 
-	remSet initializeRememberedSetShouldStartEmpty: false.
-
-	self assert: exited
+	self
+		should: [ remSet initializeRememberedSetShouldStartEmpty: false ]
+		raise: Error
+		whoseDescriptionIncludes: 'Remembered Set is in an invalid position'
+		description: 'Non-empty remembered set with invalid oop should signal an error'
 ]
 
 { #category : 'tests' }
@@ -25,7 +28,10 @@ VMRememberedSetTest >> testInitializeRememberedSetShouldStartEmptyIgnoresInvalid
 
 	| remSet |
 	remSet := memory fromOldSpaceRememberedSet.
-	memory rememberedSet: remSet rootIndex oop: (memory integerObjectOf: 1).
+	memory
+		storePointerUnchecked: remSet rootIndex
+		ofObject: memory classTableRootObj
+		withValue: (memory integerObjectOf: 1).
 
 	remSet initializeRememberedSetShouldStartEmpty: true.
 
