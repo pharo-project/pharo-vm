@@ -4623,8 +4623,6 @@ SpurMemoryManager >> doMoveToPermSpace: objOop addToRememberedSet: shouldAddToRe
 	(self isObjImmutable: objOop) ifTrue: [ 
 		self setIsImmutableOf: newObj to: true ].
 	
-	"Permanent objects are always pinned"
-	self setIsPinnedOf: newObj to: true. 
 
 	becomeEffectsFlags := becomeEffectsFlags bitOr: (self becomeEffectFlagsFor: objOop).
 
