@@ -731,7 +731,9 @@ FileAttributesPlugin >> primitiveOpendir [
 				inSmalltalk: [self simulatedFaPath].
 	faPath = nil ifTrue: [^interpreterProxy primitiveFailForOSError: self cantAllocateMemory].
 	self faSetStDirOop: faPath _: dirName.
-	interpreterProxy failed ifTrue: [^interpreterProxy primitiveFailureCode].
+	interpreterProxy failed ifTrue: [
+		self free: faPath.
+		^interpreterProxy primitiveFailureCode].
 
 	(self canOpenDirectoryStreamFor: (self faGetStPath: faPath) length: (self faGetStPathLen: faPath)) ifFalse: [
 		self free: faPath.
@@ -747,6 +749,7 @@ FileAttributesPlugin >> primitiveOpendir [
 		^interpreterProxy primitiveFailForOSError: status].
 	resultOop := self processDirectory: faPath.
 	interpreterProxy failed ifTrue: [
+		self faCloseDirectory: faPath.
 		self free: faPath.
 		^interpreterProxy primitiveFailureCode ].
 
@@ -756,6 +759,10 @@ FileAttributesPlugin >> primitiveOpendir [
 	faPathPtr faPath: faPath.
 	self remapOop: resultOop in:
 		[ dirOop := self objectFromStruct: (self addressOf: faPathPtr) size: self sizeOfFaPathPtr ].
+	interpreterProxy failed ifTrue: [
+		self faCloseDirectory: faPath.
+		self free: faPath.
+		^interpreterProxy primitiveFailureCode ].
 
 	^interpreterProxy 
 		storePointer: 2 ofObject: resultOop withValue: dirOop;
