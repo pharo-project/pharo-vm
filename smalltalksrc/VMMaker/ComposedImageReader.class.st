@@ -314,10 +314,8 @@ ComposedImageReader >> readPermanentSpaceFromImageFile: imageFileName header: aH
 	"There is nothing to load, the PermSpace was empty when saving"
 	permSpaceMetadata dataSize = 0 ifTrue: [ ^ 0 ].
 
-	"Images saved before having fileSize in the metadata, or needing permSpace relocation, should be read"
-	(objectMemory getUseMMapWhenPossible and: [
-		permSpaceMetadata fileSize > 0 and: [
-			permSpaceMetadata startAddress = objectMemory getMemoryMap fixedPermSpaceStart ] ])
+	"Images saved before having fileSize in the metadata should be read"
+	(objectMemory getUseMMapWhenPossible and: [ permSpaceMetadata fileSize > 0 ])
 		ifTrue: [ 
 			bytesRead := self
 				             loadUsingMMapPermanentSpaceFile: imageFileName
