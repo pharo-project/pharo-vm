@@ -205,6 +205,44 @@ VMImageReadingTest >> testLoadingImageMarksHeapAsInitialized [
 	self assert: memory isHeapInitialized
 ]
 
+{ #category : 'tests' }
+VMImageReadingTest >> testLoadingImageWithMovedSegmentsUpdatesPermForwarderTarget [
+	"A perm forwarder is never freed, so it is saved with the image. Its target can be in a
+	 segment after the first one, and these segments move on load (their bridges are removed):
+	 loading must swizzle the target of the forwarder too."
+
+	| segmentSize oldObj permReferrer permForwarder arrFrom arrTo newOldObj target |
+	useComposedImageFormat ifFalse: [ ^ self skip ].
+
+	memory growOldSpaceByAtLeast: 12 * 1024 callingOperation: 'test'.
+	segmentSize := memory growOldSpaceByAtLeast: 12 * 1024 callingOperation: 'test'.
+	"Big enough to be allocated in the last segment"
+	oldObj := self newOldSpaceObjectWithSlots: segmentSize / 2 // memory wordSize.
+	memory storePointer: 0 ofObject: oldObj withValue: (memory integerObjectOf: 42).
+	memory splObj: 4 put: oldObj. "Store object in SpecialObjects Array to keep it"
+	self assert: oldObj > (memory segmentManager segments at: 2) segStart.
+
+	permReferrer := self newPermanentObjectWithSlots: 1.
+	permForwarder := self newPermanentObjectWithSlots: 1.
+	arrFrom := self newArrayWithSlots: 1.
+	arrTo := self newArrayWithSlots: 1.
+	memory storePointer: 0 ofObject: arrFrom withValue: permForwarder.
+	memory storePointer: 0 ofObject: arrTo withValue: oldObj.
+	self assert: (memory become: arrFrom with: arrTo twoWay: false copyHash: false) equals: PrimNoErr.
+	"Become is lazy: the perm referrer keeps the forwarder"
+	memory storePointer: 0 ofObject: permReferrer withValue: permForwarder.
+
+	self saveImage.
+	self loadImage.
+
+	newOldObj := memory splObj: 4.
+	self deny: newOldObj equals: oldObj.
+	target := memory fetchPointer: 0 ofObject: permReferrer.
+	(memory isForwarded: target) ifTrue: [ target := memory followForwarded: target ].
+	self assert: target equals: newOldObj.
+	self assert: (memory fetchPointer: 0 ofObject: target) equals: (memory integerObjectOf: 42)
+]
+
 { #category : 'tests - mmap' }
 VMImageReadingTest >> testLoadingPermanentSpaceUsingMMap [
 
