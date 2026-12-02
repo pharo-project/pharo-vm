@@ -11,9 +11,9 @@ function(add_vm_c_unit_test test_name)
         ${CMAKE_BINARY_DIR}/build/include/pharovm
         ${PHARO_CURRENT_GENERATED}/vm/include
     )
-    if (WIN32)
+    if (WIN OR WIN32)
         target_include_directories(${test_name} PRIVATE ${CMAKE_SOURCE_DIR}/include/pharovm/win)
-    elseif (APPLE)
+    elseif (OSX OR APPLE)
         target_include_directories(${test_name} PRIVATE
             ${CMAKE_SOURCE_DIR}/include/pharovm/osx
             ${CMAKE_SOURCE_DIR}/include/pharovm/unix
