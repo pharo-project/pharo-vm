@@ -13,5 +13,7 @@ VMFakeStdinStreamTest >> testStreamReturnsSelf [
 
 	self assert: fakeStdin stream identicalTo: fakeStdin.
 	self assert: fakeStdin isFakeStdinStream.
+	self deny: fakeStdin atEnd.
+	fakeStdin close.
 	self assert: fakeStdin atEnd
 ]
