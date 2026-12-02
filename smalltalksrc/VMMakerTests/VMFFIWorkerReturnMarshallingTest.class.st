@@ -33,7 +33,7 @@ VMFFIWorkerReturnMarshallingTest >> doTestCalloutWithReturnType: aLibFFIType ret
 		allocateParameters: 2 
 		using: [ :aNumber | interpreter calloc: (interpreter sizeof: #'void *') _: aNumber ].
 	
-	task := interpreter worker_task_new: tfExternalFunction _: cif _: parameters _: returnHolder _: semaphoreIndex.
+	task := interpreter worker_task_new: tfExternalFunction _: cif _: parameters _: parameters _: returnHolder _: semaphoreIndex.
 
 	taskAddressOop := self newExternalAddress: task asInteger.
 
