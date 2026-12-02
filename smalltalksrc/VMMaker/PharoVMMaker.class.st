@@ -129,6 +129,8 @@ PharoVMMaker >> generate: interpreterClass memoryManager: memoryManager compiler
 
 	platformDirectory := self platformDirectoryFor: memoryManager.
 
+	"Answer regeneration confirmations without opening a dialog in headless builds.
+	 Pharo 14 signals ConfirmationRequest rather than ProvideAnswerNotification."
 	[
 		vmmaker := VMMaker
 			           makerFor: interpreterClass
@@ -155,7 +157,8 @@ PharoVMMaker >> generate: interpreterClass memoryManager: memoryManager compiler
 			generateInterpreterFile;
 			generateCogitFiles.
 		generatePlugins ifTrue: [ vmmaker generateExternalPlugins ] ]
-		valueSupplyingAnswer: true
+		on: ConfirmationRequest
+		do: [ :request | request resume: true ]
 ]
 
 { #category : 'generation' }
