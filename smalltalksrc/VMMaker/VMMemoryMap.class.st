@@ -441,7 +441,7 @@ VMMemoryMap >> extendPermObjectsSpaceBy: aSize [
 		BaseAddress: self permSpaceEnd.
 	
 	extendedAddress ~= self permSpaceEnd 
-		ifTrue: [ self logError: 'Could not extend perm space.'. ^ false ].
+		ifTrue: [ self logWarn: 'Could not extend perm space.'. ^ false ].
 	
 	self permSpaceEnd: self permSpaceEnd + requestedSize.	
 		
