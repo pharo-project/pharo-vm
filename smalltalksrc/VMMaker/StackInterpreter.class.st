@@ -4282,7 +4282,9 @@ StackInterpreter >> gilContextTask: context [
 	<returnTypeC: #'WorkerTask *'>
 	<var: #context type: #'VMGILContext *'>
 
-	^ self gilContextTask: context
+	^ self
+		cCode: '((VMGILContext *)context)->task'
+		inSmalltalk: [ context task ]
 ]
 
 { #category : 'process primitive support' }
@@ -4290,7 +4292,9 @@ StackInterpreter >> gilContextCallbackRestoreProcess: context [
 	<returnTypeC: #sqInt>
 	<var: #context type: #'VMGILContext *'>
 
-	^ self gilContextCallbackRestoreProcess: context
+	^ self
+		cCode: '((VMGILContext *)context)->callbackRestoreProcess'
+		inSmalltalk: [ context callbackRestoreProcess ]
 ]
 
 { #category : 'process primitive support' }
@@ -4298,7 +4302,9 @@ StackInterpreter >> gilContextPreviousContext: context [
 	<returnTypeC: #'VMGILContext *'>
 	<var: #context type: #'VMGILContext *'>
 
-	^ self gilContextPreviousContext: context
+	^ self
+		cCode: '((VMGILContext *)context)->previousContext'
+		inSmalltalk: [ context previousContext ]
 ]
 
 { #category : 'process primitive support' }
