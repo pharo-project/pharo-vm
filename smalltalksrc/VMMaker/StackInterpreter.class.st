@@ -1538,7 +1538,9 @@ StackInterpreter class >> preGenerationHook: aCCodeGen [
 { #category : 'translation' }
 StackInterpreter class >> preambleCCode [
 	^	
-'/* Disable Intel compiler inlining of warning which is used for breakpoints */
+'#include "aio.h"
+
+/* Disable Intel compiler inlining of warning which is used for breakpoints */
 #pragma auto_inline(off)
 sqInt warnpid, erroronwarn;
 void

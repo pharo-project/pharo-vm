@@ -44,6 +44,7 @@
 
 EXPORT(void) aioInit(void);
 EXPORT(void) aioFini(void);
+EXPORT(void) aioInterruptPoll(void);
 
 /* Initialise `fd' for handling by AIO.  `flags' can be 0 (aio takes
  * over the descriptor entirely and the application should not assume
