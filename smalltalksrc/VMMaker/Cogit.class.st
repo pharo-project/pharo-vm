@@ -3050,8 +3050,13 @@ Cogit >> alignUptoRoutineBoundary: anAddress [
 { #category : 'accessing' }
 Cogit >> allButTopBitOfAddressSpaceMask [
 	<doNotGenerate>
-	"Quad-byte-align, because the ARM requires 4-byte aligned jump & call targets."
-	^((1 << (8 * objectMemory wordSize - 1)) - 1) bitAnd: -4
+	"Quad-byte-align, because the ARM requires 4-byte aligned jump & call targets.
+	 The back end can restrict it further to the addresses its processor accepts."
+	| mask |
+	mask := ((1 << (8 * objectMemory wordSize - 1)) - 1) bitAnd: -4.
+	^backEnd
+		ifNil: [mask]
+		ifNotNil: [backEnd simulatedAddressMask: mask]
 ]
 
 { #category : 'garbage collection' }

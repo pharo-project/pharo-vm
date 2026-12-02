@@ -1669,6 +1669,14 @@ CogAbstractInstruction >> setsConditionCodesFor: aConditionalJumpOpcode [
 	self subclassResponsibility
 ]
 
+{ #category : 'simulation only' }
+CogAbstractInstruction >> simulatedAddressMask: aMask [
+	"Answer the mask for the fake addresses the Cogit simulation gives to variables and
+	 trampolines, restricted to the addresses the processor accepts."
+	<doNotGenerate>
+	^aMask
+]
+
 { #category : 'generate machine code' }
 CogAbstractInstruction >> sizePCDependentInstructionAt: eventualAbsoluteAddress [
 	"Size a jump and set its address.  The target may be another instruction

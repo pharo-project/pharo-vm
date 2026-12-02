@@ -4705,6 +4705,15 @@ CogX64Compiler >> shiftSetsConditionCodesFor: aConditionalJumpOpcode [
 	^(aConditionalJumpOpcode between: JumpZero and: JumpNonNegative)
 ]
 
+{ #category : 'simulation only' }
+CogX64Compiler >> simulatedAddressMask: aMask [
+	"x86-64 addresses must be canonical: bits 63 to 47 all equal. Unicorn (2.1 at least)
+	 reports an access to a non-canonical address truncated to 52 bits, so it no longer
+	 matches the simulated variable or trampoline. Keep the fake addresses below 2^47."
+	<doNotGenerate>
+	^aMask bitAnd: 16r7FFFFFFFFFFF
+]
+
 { #category : 'inline cacheing' }
 CogX64Compiler >> sixtyFourBitLiteralBefore: followingAddress [
 	<inline: true>
