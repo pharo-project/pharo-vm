@@ -32,6 +32,13 @@
 sqInt ptEnterInterpreterFromDirectGILCallback(void *aPointer);
 sqInt ptExitInterpreterToDirectGILCallback(void *aPointer);
 
+/*
+ * Declare the dllexport attribute before the first use in this translation
+ * unit: the exported definition sits below, and Windows toolchains reject
+ * adding dllexport to a redeclaration after the symbol has been referenced.
+ */
+EXPORT(sqInt) worker_run_pending_gil_callout_tasks_on_current_thread(void);
+
 #ifdef __APPLE__
 # include <dispatch/dispatch.h>
 #endif

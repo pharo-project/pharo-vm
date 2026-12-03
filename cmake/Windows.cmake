@@ -145,6 +145,27 @@ macro(add_required_libs_per_platform)
 	target_link_libraries(${VM_LIBRARY_NAME} ole32)
 	target_link_libraries(${VM_LIBRARY_NAME} comctl32)
 	target_link_libraries(${VM_LIBRARY_NAME} uuid)
+	# WaitOnAddress/WakeByAddressSingle (used by the futex-based semaphores)
+	# live in an API-set DLL for which MinGW provides no import library
+	# (and which has no physical file to link against), so generate an
+	# import library from a DEF file.
+	set(API_SET_DEF_FILE "${CMAKE_CURRENT_BINARY_DIR}/api-ms-win-core-synch-l1-2-0.def")
+	set(API_SET_IMPORT_LIB "${CMAKE_CURRENT_BINARY_DIR}/libapi-ms-win-core-synch-l1-2-0.a")
+	file(WRITE ${API_SET_DEF_FILE} "LIBRARY api-ms-win-core-synch-l1-2-0.dll
+EXPORTS
+WaitOnAddress
+WakeByAddress
+WakeByAddressAll
+WakeByAddressSingle
+")
+	add_custom_command(
+		OUTPUT ${API_SET_IMPORT_LIB}
+		COMMAND ${CMAKE_DLLTOOL} -d ${API_SET_DEF_FILE} -l ${API_SET_IMPORT_LIB} -D api-ms-win-core-synch-l1-2-0.dll
+		DEPENDS ${API_SET_DEF_FILE}
+		COMMENT "Generating import library for api-ms-win-core-synch-l1-2-0.dll")
+	add_custom_target(api_synch_import_lib ALL DEPENDS ${API_SET_IMPORT_LIB})
+	add_dependencies(${VM_LIBRARY_NAME} api_synch_import_lib)
+	target_link_libraries(${VM_LIBRARY_NAME} ${API_SET_IMPORT_LIB})
     # Disable Safe Structured Exception Handling
     #target_link_libraries(${VM_LIBRARY_NAME} "$<$<CXX_COMPILER_ID:MSVC>:-SAFESEH:NO>")
 	

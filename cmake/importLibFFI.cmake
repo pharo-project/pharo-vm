@@ -27,6 +27,13 @@ function(build_ffi)
 
 	set_target_properties(ffi_shared PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${LIBRARY_OUTPUT_DIRECTORY}")
 
+	if(WIN AND NOT MSVC)
+		# The libffi fork's generated fficonfig.h does not define X86_WIN64,
+		# which closures.c requires to select the Windows code paths.
+		set_target_properties(objlib PROPERTIES COMPILE_DEFINITIONS "X86_WIN64=1")
+		set_target_properties(ffi_shared PROPERTIES COMPILE_DEFINITIONS "X86_WIN64=1")
+	endif()
+
 	# libffi cmakelists does not correctly export the library includes
 	# so we have to make it ourselves...
 	include_directories("${libffi_BINARY_DIR}/include")
@@ -44,7 +51,13 @@ function(build_ffi)
   add_dependencies(${VM_LIBRARY_NAME} libffi_copy)
 endfunction()
 
-if(PHARO_DEPENDENCIES_PREFER_DOWNLOAD_BINARIES AND NOT(OSX AND ${CMAKE_SYSTEM_PROCESSOR} MATCHES "arm64"))
+# CMake if() does not support parenthesized sub-expressions, so compute the
+# condition (prefer downloaded binaries, except on OSX arm64) beforehand.
+set(PHARO_FFI_DOWNLOAD_BINARIES ${PHARO_DEPENDENCIES_PREFER_DOWNLOAD_BINARIES})
+if(OSX AND ${CMAKE_SYSTEM_PROCESSOR} MATCHES "arm64")
+  set(PHARO_FFI_DOWNLOAD_BINARIES OFF)
+endif()
+if(PHARO_FFI_DOWNLOAD_BINARIES)
   #Download FFI binaries directly
   build_FFI()
 else()

@@ -12,6 +12,7 @@
 *****************************************************************************/
 
 #include "sq.h"
+#include "pharovm/pharo.h"
 
 typedef struct {
   char *pluginName;

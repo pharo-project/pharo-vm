@@ -16,9 +16,18 @@ find_package_handle_standard_args(LibGit2 REQUIRED_VARS LIBGIT2_LIBRARY LIBGIT2_
 
 if(LIBGIT2_FOUND AND NOT TARGET git2)
     add_library(git2 SHARED IMPORTED)
-    set_target_properties(git2 PROPERTIES
-            IMPORTED_LOCATION "${LIBGIT2_LIBRARY}"
-            INTERFACE_INCLUDE_DIRECTORIES "${LIBGIT2_INCLUDE_PATH}"
-    )
+    if(WIN32)
+        # LIBGIT2_LIBRARY is the import library (.dll.a); CMake >= 4 requires
+        # IMPORTED_IMPLIB for shared imported targets on Windows.
+        set_target_properties(git2 PROPERTIES
+                IMPORTED_IMPLIB "${LIBGIT2_LIBRARY}"
+                INTERFACE_INCLUDE_DIRECTORIES "${LIBGIT2_INCLUDE_PATH}"
+        )
+    else()
+        set_target_properties(git2 PROPERTIES
+                IMPORTED_LOCATION "${LIBGIT2_LIBRARY}"
+                INTERFACE_INCLUDE_DIRECTORIES "${LIBGIT2_INCLUDE_PATH}"
+        )
+    endif()
 
 endif()

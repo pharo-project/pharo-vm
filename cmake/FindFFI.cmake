@@ -46,9 +46,18 @@ set(FFI_INCLUDE_DIRS ${FFI_INCLUDE_DIR})
 
 if(FFI_FOUND AND NOT TARGET FFI::lib)
     add_library(FFI::lib SHARED IMPORTED)
-    set_target_properties(FFI::lib PROPERTIES
-            IMPORTED_LOCATION "${FFI_LIBRARY}"
-            INTERFACE_INCLUDE_DIRECTORIES "${FFI_INCLUDE_DIR}"
-    )
+    if(WIN32)
+        # FFI_LIBRARY is the import library (.dll.a); CMake >= 4 requires
+        # IMPORTED_IMPLIB for shared imported targets on Windows.
+        set_target_properties(FFI::lib PROPERTIES
+                IMPORTED_IMPLIB "${FFI_LIBRARY}"
+                INTERFACE_INCLUDE_DIRECTORIES "${FFI_INCLUDE_DIR}"
+        )
+    else()
+        set_target_properties(FFI::lib PROPERTIES
+                IMPORTED_LOCATION "${FFI_LIBRARY}"
+                INTERFACE_INCLUDE_DIRECTORIES "${FFI_INCLUDE_DIR}"
+        )
+    endif()
 
 endif()
