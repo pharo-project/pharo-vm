@@ -14,14 +14,14 @@ int	vmSessionId = 0;
 /*
  * faInitialiseModule
  *
- * Initialise global data for the FileAttributesPlugin.
+ * Initialise global data for the FileAttributesPlugin: the session id that
+ * faValidateSessionId checks, so that a handle saved in the image by a
+ * previous session is rejected.
  *
  * This function must be called only once each each time the VM is run.
  */
 sqInt faInitialiseModule()
 {
-	if (vmSessionId == 0)
-		return interpreterProxy->falseObject();
 	vmSessionId = interpreterProxy->getThisSessionID();
 	return interpreterProxy->trueObject();
 }

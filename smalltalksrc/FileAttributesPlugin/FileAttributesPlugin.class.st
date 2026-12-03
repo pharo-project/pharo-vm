@@ -386,6 +386,7 @@ FileAttributesPlugin >> initialiseModule [
 
 	sCOFfn := interpreterProxy ioLoadFunction: 'secCanOpenFileOfSizeWritable' From: 'SecurityPlugin'.
 	sCLPfn := interpreterProxy ioLoadFunction: 'secCanListPathOfSize' From: 'SecurityPlugin'.
+	self faInitialiseModule.
 	^true
 ]
 
@@ -553,7 +554,11 @@ FileAttributesPlugin >> primitiveClosedir [
 	faPath := faPathPtr faPath.
 
 	result := self faCloseDirectory: faPath.
-	self faInvalidateSessionId: (self cCode: '&faPathPtr->sessionId' inSmalltalk: [faPathPtr]).
+	"faPathPtr is a copy (structFromObject:size:): invalidate the handle the image keeps,
+	 so that it cannot be closed or read again"
+	self faInvalidateSessionId: (self
+		cCode: '&((FAPathPtr *) arrayValueOf(dirPointerOop))->sessionId'
+		inSmalltalk: [faPathPtr]).
 	result = 0 ifFalse:
 		[^interpreterProxy primitiveFailForOSError: result].
 	self free: faPath.
