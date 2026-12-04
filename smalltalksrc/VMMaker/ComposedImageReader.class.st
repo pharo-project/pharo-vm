@@ -63,6 +63,12 @@ ComposedImageReader >> loadUsingMMapPermanentSpaceFile: imageFileName dataSize: 
 		self logError: 'Expecting %lld Got %lld' _: fileSize _: bytesRead.
 		coInterpreter unableToReadImageError ].
 
+	dataSize > 0 ifTrue: [
+		segmentManager
+			registerPermSpaceSwizzleFrom: targetAddress
+			size: dataSize
+			swizzle: 0 ].
+
 	^ bytesRead
 ]
 
@@ -82,9 +88,13 @@ ComposedImageReader >> loadUsingReadPermanentSpaceFile: imageFileName dataSize: 
 		ifFalse: [ coInterpreter error: 'Could not allocate PermSpace' ].
 
 	newBase := objectMemory getMemoryMap permSpaceStart.
-	newBase ~= oldBase ifTrue: [ 
-		self logError: 'Expecting Base %p Got %p' _: oldBase _: newBase.
-		coInterpreter unableToReadImageError ].
+	"Register permSpace's save-time range and swizzle delta so swizzleObj:
+	 relocates permanent-space pointers regardless of the load-time map (#955)."
+	dataSize > 0 ifTrue: [
+		segmentManager
+			registerPermSpaceSwizzleFrom: oldBase
+			size: dataSize
+			swizzle: newBase - oldBase ].
 
 	bytesRead := self
 		             readPermanentSpaceDataFromImage: imageFileName
