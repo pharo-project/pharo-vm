@@ -195,6 +195,7 @@ def runUnitTests(platform){
 	stage("VM Unit Tests"){
 		dir('repository') {
 			doCheckout()
+			shell "python3 scripts/checkTonelOrder.py"
 			//We stash the docker files so we can create docker images without checkout
 			stash includes: "docker/**", name: "dockerfiles"
 
