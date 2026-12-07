@@ -437,17 +437,21 @@ def uploadPackages(platformNames){
 }
 
 def runInsideDocker(platform, imageName, closure){
+	
+	def dockerPlatformEquivalence = { "Linux-aarch64" => "linux/arm64", "Linux-armv7l" => "linux/arm/v7", "Linux-riscv64" => "linux/riscv64" }
+	def dockerPlatform = dockerPlatformEquivalence[platform];
+	
 	node('docker'){
 		cleanWs()
 		def image;
 		stage("Build Image ${platform}"){
 			unstash name: "dockerfiles"
-			image = docker.build("pharo-${imageName}","./docker/${imageName}/")
+			image = docker.build("pharo-${imageName}","--platform ${dockerPlatform} ./docker/${imageName}/")
 		}
 		
 		echo "Building using workspace " + env.WORKSPACE
 			
-		image.inside("-v /tmp:/tmp -e HOME=/opt/pharo -u pharo", closure)
+		image.inside("--platform ${dockerPlatform} -v /tmp:/tmp -e HOME=/opt/pharo -u pharo", closure)
 	}
 }
 
