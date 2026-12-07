@@ -439,9 +439,9 @@ def uploadPackages(platformNames){
 def runInsideDocker(platform, imageName, closure){
 	
 	def dockerPlatformEquivalence = [:]
-	def dockerPlatformEquivalence["Linux-aarch64"] = "linux/arm64"
-	def dockerPlatformEquivalence["Linux-armv7l"] = "linux/arm/v7"
-	def dockerPlatformEquivalence["Linux-riscv64"] = "linux/riscv64"
+	dockerPlatformEquivalence["Linux-aarch64"] = "linux/arm64"
+	dockerPlatformEquivalence["Linux-armv7l"] = "linux/arm/v7"
+	dockerPlatformEquivalence["Linux-riscv64"] = "linux/riscv64"
 
 	def dockerPlatform = dockerPlatformEquivalence[platform];
 	
