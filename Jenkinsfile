@@ -531,16 +531,15 @@ try{
 		}	
 	}
 
-	/*
 	dockerBuilders['Linux-aarch64'] = {
 		buildUsingDocker('Linux-aarch64', 'ubuntu-arm64', "CoInterpreter")
 
 		// If we are not in the main branch we want to run the tests as fast as possible
 		if(!isMainBranch()){
-			runTestsUsingDocker('Linux-aarch64', 'ubuntu-arm64', "CoInterpreter", "Kernel.*|Zinc.*", false)
+				runTestsUsingDocker('Linux-aarch64', 'ubuntu-arm64', "CoInterpreter", ".*", false)
 			}else{
 				testsOnMainBranch['Linux-aarch64'] = {
-					runTestsUsingDocker('Linux-aarch64', 'ubuntu-arm64', "CoInterpreter", "Kernel.*|Zinc.*", false)
+					runTestsUsingDocker('Linux-aarch64', 'ubuntu-arm64', "CoInterpreter", ".*", false)
 				}
 			}
 		
@@ -550,22 +549,38 @@ try{
 	}
 
 	dockerBuilders['Linux-armv7l'] = {
-		buildUsingDocker('Linux-armv7l', 'debian10-armv7', "CoInterpreter")	
+		buildUsingDocker('Linux-armv7l', 'debian13-armv7', "CoInterpreter")	
 
 		// If we are not in the main branch we want to run the tests as fast as possible
 		if(!isMainBranch()){
-			runTestsUsingDocker('Linux-armv7l', 'debian10-armv7', "CoInterpreter", "Kernel.*|Zinc.*", false)
+			runTestsUsingDocker('Linux-armv7l', 'debian10-armv7', "CoInterpreter", ".*", false)
 		}else{
 			testsOnMainBranch['Linux-armv7l'] = {
-				runTestsUsingDocker('Linux-armv7l', 'debian10-armv7', "CoInterpreter", "Kernel.*|Zinc.*", false)
+				runTestsUsingDocker('Linux-armv7l', 'debian10-armv7', "CoInterpreter", ".*", false)
 			}
 		}
 		
 		if(isMainBranch()){
-			buildUsingDocker('Linux-armv7l', 'debian10-armv7', "CoInterpreter", false)
+			buildUsingDocker('Linux-armv7l', 'debian13-armv7', "CoInterpreter", false)
 		}
 	}
-	*/
+
+	dockerBuilders['Linux-riscv64'] = {
+		buildUsingDocker('Linux-aarch64', 'debian13-riscv64', "CoInterpreter")
+
+		// If we are not in the main branch we want to run the tests as fast as possible
+		if(!isMainBranch()){
+				runTestsUsingDocker('Linux-riscv64', 'debian13-riscv64', "CoInterpreter", ".*", false)
+			}else{
+				testsOnMainBranch['Linux-riscv64'] = {
+					runTestsUsingDocker('Linux-riscv64', 'debian13-riscv64', "CoInterpreter", ".*", false)
+				}
+			}
+		
+		if(isMainBranch()){
+			buildUsingDocker('Linux-riscv64', 'debian13-riscv64', "CoInterpreter", false)
+		}
+	}
 
 	parallel builders
 
