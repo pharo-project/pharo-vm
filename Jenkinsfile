@@ -574,7 +574,7 @@ try{
 	}
 
 	dockerBuilders['Linux-riscv64'] = {
-		buildUsingDocker('Linux-aarch64', 'debian13-riscv64', "CoInterpreter")
+		buildUsingDocker('Linux-riscv64', 'debian13-riscv64', "CoInterpreter")
 
 		// If we are not in the main branch we want to run the tests as fast as possible
 		if(!isMainBranch()){
