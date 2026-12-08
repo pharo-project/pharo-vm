@@ -28,6 +28,25 @@ VMPermanentSpaceMemoryTest >> testAllInstancesReturnsObjectsInPermSpace [
 ]
 
 { #category : 'tests - become' }
+VMPermanentSpaceMemoryTest >> testBecomingOneWayOfObjectMovedToPermSpaceSucceeds [
+	"Moving an object to perm space does not pin it: it can still be become'd,
+	 as a class or a method moved to perm space must be when the image reshapes it."
+
+	| permanentObject replacement arrFrom arrTo |
+	permanentObject := memory moveToPermSpace: (self newOldSpaceObjectWithSlots: 1).
+	self deny: (memory isPinned: permanentObject).
+
+	replacement := self newOldSpaceObjectWithSlots: 1.
+	arrFrom := self newArrayWithSlots: 1.
+	arrTo := self newArrayWithSlots: 1.
+	memory storePointer: 0 ofObject: arrFrom withValue: permanentObject.
+	memory storePointer: 0 ofObject: arrTo withValue: replacement.
+
+	self assert: (memory become: arrFrom with: arrTo twoWay: false copyHash: false) equals: PrimNoErr.
+	self assert: (memory isForwarded: permanentObject)
+]
+
+{ #category : 'tests - become' }
 VMPermanentSpaceMemoryTest >> testBecomingOneWayOfPermanentObjectFollowsItInProfileSemaphore [
 	"profileSemaphore is a VM root (keepObjectInVMVariable2: stores into it). After a become it must
 	 be followed like the rest of the profile state, or it keeps the forwarder instead of the object.
@@ -249,6 +268,26 @@ VMPermanentSpaceMemoryTest >> testBecomingOneWayOfPermanentObjectWithYoungObject
 	self assert: (memory fetchPointer: 0 ofObject: oldObjectReferencingPermanent) equals: oldReplacement.
 	self assert: (memory fetchPointer: 0 ofObject: youngObjectReferencingPermanent) equals: oldReplacement.
 	self assert: (memory fetchPointer: 0 ofObject: permanentObjectReferencingPermanent) equals: oldReplacement.
+]
+
+{ #category : 'tests - become' }
+VMPermanentSpaceMemoryTest >> testBecomingOneWayOfPinnedPermanentObjectIsRefused [
+	"A perm object pinned explicitly (for example passed to FFI) stays pinned in place,
+	 and become still refuses it."
+
+	| permanentObject replacement arrFrom arrTo |
+	permanentObject := memory moveToPermSpace: (self newOldSpaceObjectWithSlots: 1).
+	memory pinObject: permanentObject.
+	self assert: (memory isPinned: permanentObject).
+
+	replacement := self newOldSpaceObjectWithSlots: 1.
+	arrFrom := self newArrayWithSlots: 1.
+	arrTo := self newArrayWithSlots: 1.
+	memory storePointer: 0 ofObject: arrFrom withValue: permanentObject.
+	memory storePointer: 0 ofObject: arrTo withValue: replacement.
+
+	self assert: (memory become: arrFrom with: arrTo twoWay: false copyHash: false) equals: PrimErrObjectIsPinned.
+	self deny: (memory isForwarded: permanentObject)
 ]
 
 { #category : 'tests - become' }
