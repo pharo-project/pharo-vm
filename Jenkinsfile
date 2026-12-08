@@ -446,7 +446,6 @@ def runInsideDocker(platform, imageName, closure){
 	def dockerPlatform = dockerPlatformEquivalence[platform];
 	
 	node('docker'){
-		cleanWs()
 		def image;
 		stage("Build Image ${platform}"){
 			unstash name: "dockerfiles"
