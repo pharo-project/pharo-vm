@@ -76,23 +76,6 @@ VMImageReadingTest >> loadImage [
 ]
 
 { #category : 'utilities' }
-VMImageReadingTest >> loadImageWithMemoryManager: aMemoryManagerOrNil [
-	"When aMemoryManagerOrNil is nil, the simulator creates its default memory manager."
-
-	self buildFreshSimulator.
-	
-	memory setUseMMapWhenPossible: useMMap.
-	minPermSpaceSize > 0 ifTrue: [ self initializeMinPermSpaceSize ].
-
-	aMemoryManagerOrNil ifNotNil: [
-		aMemoryManagerOrNil wordSize: self wordSize.
-		interpreter memoryManager: aMemoryManagerOrNil.
-		memory memoryManager: aMemoryManagerOrNil ].
-	
-	interpreter openOn: self imageFileName extraMemory: 0.
-]
-
-{ #category : 'utilities' }
 VMImageReadingTest >> loadImageHeaderOnly [
 	"Load only the header of the saved image, as the VM does before allocating the heap
 	 (see SpurImageReader>>#readImageFromFile:StartingAt:).
@@ -107,6 +90,23 @@ VMImageReadingTest >> loadImageHeaderOnly [
 		          andInterpreter: interpreter.
 	reader loadHeaderToMemory:
 		(reader readHeaderFromImage: self imageFileName)
+]
+
+{ #category : 'utilities' }
+VMImageReadingTest >> loadImageWithMemoryManager: aMemoryManagerOrNil [
+	"When aMemoryManagerOrNil is nil, the simulator creates its default memory manager."
+
+	self buildFreshSimulator.
+	
+	memory setUseMMapWhenPossible: useMMap.
+	minPermSpaceSize > 0 ifTrue: [ self initializeMinPermSpaceSize ].
+
+	aMemoryManagerOrNil ifNotNil: [
+		aMemoryManagerOrNil wordSize: self wordSize.
+		interpreter memoryManager: aMemoryManagerOrNil.
+		memory memoryManager: aMemoryManagerOrNil ].
+	
+	interpreter openOn: self imageFileName extraMemory: 0.
 ]
 
 { #category : 'query' }

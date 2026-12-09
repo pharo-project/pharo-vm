@@ -13,6 +13,13 @@ Class {
 	#tag : 'ImageFormat'
 }
 
+{ #category : 'initialization' }
+VMWriteRecordingMemoryManager >> initialize [
+
+	super initialize.
+	writtenAddresses := Set new
+]
+
 { #category : 'memory-access' }
 VMWriteRecordingMemoryManager >> writeInteger: aValue at: address size: size signed: aBoolean [
 
@@ -30,11 +37,4 @@ VMWriteRecordingMemoryManager >> writtenAddresses [
 VMWriteRecordingMemoryManager >> writtenAddressesFrom: start to: end [
 
 	^ writtenAddresses select: [ :each | each >= start and: [ each < end ] ]
-]
-
-{ #category : 'initialization' }
-VMWriteRecordingMemoryManager >> initialize [
-
-	super initialize.
-	writtenAddresses := Set new
 ]
