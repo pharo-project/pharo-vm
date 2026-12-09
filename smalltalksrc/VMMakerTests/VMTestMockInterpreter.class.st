@@ -6,7 +6,8 @@ Class {
 		'allocatedElements',
 		'platformSemaphoreSignalBlock',
 		'platformSemaphoreWaitBlock',
-		'waitForPendingGILHandoffProgressBlock'
+		'waitForPendingGILHandoffProgressBlock',
+		'currentThreadActiveGILContextBlock'
 	],
 	#category : 'VMMakerTests',
 	#package : 'VMMakerTests'
@@ -105,4 +106,18 @@ VMTestMockInterpreter >> waitForPendingGILHandoffProgress [
 	waitForPendingGILHandoffProgressBlock
 		ifNotNil: [ ^ waitForPendingGILHandoffProgressBlock value ].
 	^ super waitForPendingGILHandoffProgress
+]
+
+{ #category : 'accessing' }
+VMTestMockInterpreter >> currentThreadActiveGILContextBlock: aBlock [
+
+	currentThreadActiveGILContextBlock := aBlock
+]
+
+{ #category : 'ffi - helpers' }
+VMTestMockInterpreter >> currentThreadActiveGILContext [
+
+	currentThreadActiveGILContextBlock ifNotNil: [
+		^ currentThreadActiveGILContextBlock value ].
+	^ super currentThreadActiveGILContext
 ]

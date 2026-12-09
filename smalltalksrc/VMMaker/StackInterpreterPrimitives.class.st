@@ -4427,8 +4427,9 @@ StackInterpreterPrimitives >> ptEnterInterpreterFromCallback: aPointer [
 	<returnTypeC: #sqInt>
 	<var: #aPointer type: #'void *'>
 	<var: #vmCallbackContext type: #'VMCallbackContext *'>
+	<var: #context type: #'VMGILContext *'>
 	
-	| vmCallbackContext suspendedProcess callbackProcess |
+	| vmCallbackContext suspendedProcess callbackProcess context |
 	
 	vmCallbackContext := self 
 		cCode: [self cCoerce: aPointer to: #'VMCallbackContext *'] 
@@ -4445,18 +4446,40 @@ StackInterpreterPrimitives >> ptEnterInterpreterFromCallback: aPointer [
 	method and not the one 'last used' in the call back"	
 	self push: newMethod.
 	
-	suspendedProcess := self supendActiveProcess.
-	self pushSameThreadCalloutSuspendedProcess: suspendedProcess. 
-
-	callbackProcess := gilDirectCallbackProcess.
-	((gilActiveContext notNil and: [ gilActiveContext ~= 0 ])
-		and: [ callbackProcess notNil and: [ callbackProcess ~= 0 ] ])
-		ifTrue: [ self transferTo: callbackProcess from: CSCallbackEnter ].
+	context := self currentThreadActiveGILContext.
+	callbackProcess := 0.
+	(context notNil and: [ context ~= 0 ]) ifTrue: [
+		callbackProcess := self freshSameThreadGILCallbackProcess ].
+	(callbackProcess notNil and: [ callbackProcess ~= 0 ])
+		ifTrue: [
+			"Transfer directly to the reader. Suspending via wakeHighestPriority
+			 first would dequeue an unrelated runnable process and strand it."
+			suspendedProcess := self activeProcess.
+			self transferTo: callbackProcess from: CSCallbackEnter ]
+		ifFalse: [ suspendedProcess := self supendActiveProcess ].
+	self pushSameThreadCalloutSuspendedProcess: suspendedProcess.
 	
 	self enterSmalltalkExecutive.	
 	
 	"NEVER REACHED"
 	^ 1
+]
+
+{ #category : 'ffi - helpers' }
+StackInterpreterPrimitives >> freshSameThreadGILCallbackProcess [
+	"Keep the shared reader as a suspended template. A same-thread callback
+	 may nest while its outer reader still owns a native continuation."
+	| callbackProcessTemplate suspendedContext |
+
+	callbackProcessTemplate := gilDirectCallbackProcess.
+	(callbackProcessTemplate isNil or: [ callbackProcessTemplate = 0 ]) ifTrue: [
+		^ 0 ].
+	callbackProcessTemplate = self activeProcess ifTrue: [
+		self error: 'Same-thread GIL callback template must stay suspended' ].
+	suspendedContext := self snapshotSuspendedContextOfProcess: callbackProcessTemplate.
+	^ self
+		cloneProcess: gilDirectCallbackProcess
+		withSuspendedContext: suspendedContext
 ]
 
 { #category : 'ffi' }
