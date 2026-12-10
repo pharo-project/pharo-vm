@@ -195,7 +195,6 @@ def runUnitTests(platform){
 	stage("VM Unit Tests"){
 		dir('repository') {
 			doCheckout()
-			shell "python3 scripts/checkTonelOrder.py"
 			//We stash the docker files so we can create docker images without checkout
 			stash includes: "docker/**", name: "dockerfiles"
 
@@ -213,6 +212,7 @@ def runUnitTests(platform){
 				shell "unzip libunicorn.2.zip  -d ./vm/Contents/MacOS/Plugins"
 
 				timeout(20){
+					shell "PHARO_CI_TESTING_ENVIRONMENT=true  ./vm/Contents/MacOS/Pharo --headless --logLevel=4 ./image/VMMaker.image st --quit ../../../repository/scripts/checkTonelOrder.st ../../../repository/smalltalksrc"
 					shell "PHARO_CI_TESTING_ENVIRONMENT=true  ./vm/Contents/MacOS/Pharo --headless --logLevel=4 ./image/VMMaker.image test --junit-xml-output 'VMMakerTests'"
 					shell "PHARO_CI_TESTING_ENVIRONMENT=true  ./vm/Contents/MacOS/Pharo --headless --logLevel=4 ./image/VMMaker.image test --junit-xml-output 'Slang-Tests'"
 				}
