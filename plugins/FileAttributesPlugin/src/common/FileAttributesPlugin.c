@@ -352,6 +352,7 @@ getModuleName(void)
 EXPORT(sqInt)
 initialiseModule(void)
 {
+	faInitialiseModule();
 	return 1;
 }
 
@@ -530,7 +531,9 @@ primitiveClosedir(void)
 	}
 	faPath = (faPathPtr->faPath);
 	result = faCloseDirectory(faPath);
-	faInvalidateSessionId(&faPathPtr->sessionId);
+	/* faPathPtr is a copy (structFromObject:size:): invalidate the handle the image keeps,
+	   so that it cannot be closed or read again */
+	faInvalidateSessionId(&((FAPathPtr *) arrayValueOf(dirPointerOop))->sessionId);
 	if (!(result == 0)) {
 		return primitiveFailForOSError(result);
 	}
