@@ -215,10 +215,10 @@ def checkCorrectTonelFiles(){
 		dir('tonelValidation'){
 			timeout(20){
 
-				shell "wget https://files.pharo.org/get-files/140/pharo-vm-$(uname -s)-$(uname -m)-latest.zip"
-				shell "unzip pharo-vm-$(uname -s)-$(uname -m)-latest.zip"
-				shell "wget https://files.pharo.org/get-files/140/pharoImage-$(uname -m).zip"
-				shell "unzip pharoImage-$(uname -m).zip"
+				shell "wget https://files.pharo.org/get-files/140/pharo-vm-\$(uname -s)-\$(uname -m)-latest.zip"
+				shell "unzip pharo-vm-\$(uname -s)-\$(uname -m)-latest.zip"
+				shell "wget https://files.pharo.org/get-files/140/pharoImage-\$(uname -m).zip"
+				shell "unzip pharoImage-\$(uname -m).zip"
 				def imageName = sh("ls Pharo*.image", returnStdout: true)
 
 				def result = sh(script: "./Pharo.app/Contents/MacOS/Pharo --headless ${imageName} st --quit ../repository/scripts/checkTonelOrder.st ../repository/smalltalksrc",
