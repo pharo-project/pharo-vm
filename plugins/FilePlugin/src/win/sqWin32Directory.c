@@ -273,6 +273,10 @@ sqInt dir_Lookup(char *pathString, sqInt pathLength, sqInt index,
   /* cache the path */
   if (lastString) free(lastString);
   lastString = (char*)calloc(pathLength, sizeof(char));
+  if (!lastString) {
+    lastStringLength = 0;
+    return BAD_PATH;
+  }
   memcpy(lastString,pathString,pathLength);
   lastStringLength = pathLength;
 
@@ -284,6 +288,10 @@ sqInt dir_Lookup(char *pathString, sqInt pathLength, sqInt index,
     patternLength++;
   }
   pattern = (char*)calloc(patternLength, sizeof(char));
+  if (!pattern) {
+    lastStringLength = 0;
+    return BAD_PATH;
+  }
   memcpy(pattern,pathString,pathLength);
   if (pathString[pathLength-1] != '\\') {
     pattern[patternLength-2] = '\\';
@@ -293,7 +301,13 @@ sqInt dir_Lookup(char *pathString, sqInt pathLength, sqInt index,
   }
   
   /* convert the path name into a null-terminated C string */
+  if (MultiByteToWideChar(CP_UTF8, 0, pattern, patternLength, NULL, 0) >= 32767) {
+    free(pattern);
+    lastStringLength = 0;
+    FAIL();
+  }
   ALLOC_WIN32_PATH(win32Path, pattern, patternLength);
+  free(pattern);
 
   if (hasCaseSensitiveDuplicate(win32Path)) {
     lastStringLength = 0;
@@ -419,12 +433,20 @@ sqInt dir_EntryLookup(char *pathString, sqInt pathLength, char* nameString, sqIn
   if (pathString[pathLength-1] != '\\') fullPathLength++;
   fullPathLength += nameStringLength;
   fullPath=(char *)calloc(fullPathLength,sizeof(char));
+  if (!fullPath) {
+    return BAD_PATH;
+  }
   memcpy(fullPath,pathString,pathLength);
   if (pathString[pathLength-1] != '\\') fullPath[pathLength]='\\';
   memcpy(fullPath+fullPathLength-nameStringLength,nameString,nameStringLength);
   
   /* convert the path name into a null-terminated C string */
+  if (MultiByteToWideChar(CP_UTF8, 0, fullPath, fullPathLength, NULL, 0) >= 32767) {
+    free(fullPath);
+    FAIL();
+  }
   ALLOC_WIN32_PATH(win32Path, fullPath, fullPathLength);
+  free(fullPath);
   
   if (!GetFileAttributesExW(win32Path, 0, &winAttrs)) {
     if (GetLastError() == ERROR_SHARING_VIOLATION) {
