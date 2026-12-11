@@ -3050,8 +3050,13 @@ Cogit >> alignUptoRoutineBoundary: anAddress [
 { #category : 'accessing' }
 Cogit >> allButTopBitOfAddressSpaceMask [
 	<doNotGenerate>
-	"Quad-byte-align, because the ARM requires 4-byte aligned jump & call targets."
-	^((1 << (8 * objectMemory wordSize - 1)) - 1) bitAnd: -4
+	"Quad-byte-align, because the ARM requires 4-byte aligned jump & call targets.
+	 The back end can restrict it further to the addresses its processor accepts."
+	| mask |
+	mask := ((1 << (8 * objectMemory wordSize - 1)) - 1) bitAnd: -4.
+	^backEnd
+		ifNil: [mask]
+		ifNotNil: [backEnd simulatedAddressMask: mask]
 ]
 
 { #category : 'garbage collection' }
@@ -6192,8 +6197,11 @@ Cogit >> followForwardedMethods [
 	cogMethod := self cCoerceSimple: methodZoneBase to: #'CogMethod *'.
 
 	self enableCodeZoneWriteDuring: [ 
-		[ cogMethod < methodZone limitZony ] whileTrue: [ 
-			(objectMemory isOopForwarded: cogMethod selector) ifTrue: [ | followed |
+		[ cogMethod < methodZone limitZony ] whileTrue: [
+			"A freed method keeps the selector it had when it was freed. Nothing updates it any more
+			 (after a compaction it can point inside another object), so it is not followed."
+			(cogMethod cmType ~= CMFree and: [
+				 objectMemory isOopForwarded: cogMethod selector ]) ifTrue: [ | followed |
 				followed := objectMemory followForwarded: cogMethod selector.
 				cogMethod selector: followed.
 				(objectMemory isYoung: followed) ifTrue:

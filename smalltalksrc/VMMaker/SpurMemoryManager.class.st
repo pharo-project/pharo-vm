@@ -601,7 +601,9 @@ Class {
 		'permSpaceForwardersToCleanUp',
 		'avoidSearchingSegmentsWithPinnedObjects',
 		'maxSlotsForNewSpaceAlloc',
-		'statistics'
+		'statistics',
+		'useMMapWhenPossible',
+		'heapInitialized'
 	],
 	#classVars : [
 		'BitsPerByte',
@@ -4096,7 +4098,7 @@ SpurMemoryManager >> clone: objOop shouldAllocateInPermSpace: shouldAllocateInPe
 					ofObject: newObj
 					withValue: oop].
 			(hasYoung
-			 and: [(memoryMap isYoungObject: newObj) not]) ifTrue:
+			 and: [memoryMap isOldObject: newObj]) ifTrue:
 				[self getFromOldSpaceRememberedSet remember: newObj]]
 		ifFalse:
 			[0 to: numSlots - 1 do:
@@ -4620,6 +4622,7 @@ SpurMemoryManager >> doMoveToPermSpace: objOop addToRememberedSet: shouldAddToRe
 	
 	(self isObjImmutable: objOop) ifTrue: [ 
 		self setIsImmutableOf: newObj to: true ].
+	
 
 	becomeEffectsFlags := becomeEffectsFlags bitOr: (self becomeEffectFlagsFor: objOop).
 
@@ -4903,7 +4906,7 @@ SpurMemoryManager >> ensureRoomOnObjStackAt: objStackRootIndex [
 					storePointer: ObjStackFreex
 					ofObjStack: stackOrNil
 					withValue: 0.
-				self assert: (marking not or: [ self isMarked: freeOrNewPage ]) ]
+				self assert: ((marking or: [ self isMarked: hiddenRootsObj ]) not or: [ self isMarked: freeOrNewPage ]) ]
 			ifFalse: [
 				freeOrNewPage := self
 					                 allocateSlotsInOldSpace: ObjStackPageSlots
@@ -4923,7 +4926,8 @@ SpurMemoryManager >> ensureRoomOnObjStackAt: objStackRootIndex [
 					storePointer: ObjStackFreex
 					ofObjStack: freeOrNewPage
 					withValue: 0.
-				marking ifTrue: [ self setIsMarkedOf: freeOrNewPage to: true ] ].
+				"Pages must be marked while marking, and after marking until the sweep, e.g. when a full GC tenures objects."
+				(marking or: [ self isMarked: hiddenRootsObj ]) ifTrue: [ self setIsMarkedOf: freeOrNewPage to: true ] ].
 		self
 			storePointer: ObjStackMyx
 			ofObjStack: freeOrNewPage
@@ -6261,6 +6265,14 @@ SpurMemoryManager >> getThisSessionID [
 	^coInterpreter getThisSessionID
 ]
 
+{ #category : 'accessing' }
+SpurMemoryManager >> getUseMMapWhenPossible [
+
+	<api>
+
+	^ useMMapWhenPossible
+]
+
 { #category : 'gc - global' }
 SpurMemoryManager >> globalGarbageCollect [
 	<inline: true> "inline into fullGC"
@@ -6543,6 +6555,12 @@ SpurMemoryManager >> headerForSlots: numSlots hash: hash format: formatField cla
 	+ ((self cCoerceSimple: hash to: #usqLong) << self identityHashFullWordShift)
 	+ (formatField << self formatShift)
 	+ classIndex
+]
+
+{ #category : 'initialization' }
+SpurMemoryManager >> heapInitialized: aBoolean [
+
+	heapInitialized := aBoolean
 ]
 
 { #category : 'debug support' }
@@ -6876,7 +6894,7 @@ SpurMemoryManager >> initialize [
 	remapBufferCount := extraRootCount := 0. "see below"
 	freeListsMask := totalFreeOldSpace := lowSpaceThreshold := 0.
 	checkForLeaks := 0.
-	needGCFlag := signalLowSpace := marking := false.
+	needGCFlag := signalLowSpace := marking := heapInitialized := false.
 	becomeEffectsFlags := gcPhaseInProgress := 0.
 	gcSweepEndUsecs := 0.
 
@@ -6918,6 +6936,7 @@ SpurMemoryManager >> initialize [
 		                   ifNil: [ 0 ].
 
 	avoidSearchingSegmentsWithPinnedObjects := false.
+	useMMapWhenPossible := false.
 
 	maxSlotsForNewSpaceAlloc := 0 "We will use the default value"
 ]
@@ -7107,7 +7126,10 @@ SpurMemoryManager >> initializeObjectMemory: bytesToShift [
 	growHeadroom := 16*1024*1024.		"headroom when growing"
 	shrinkThreshold := 32*1024*1024.		"free space before shrinking"
 	self setHeapSizeAtPreviousGC.
-	heapGrowthToSizeGCRatio := 0.333333. "By default GC after scavenge if heap has grown by a third since the last GC"
+	heapGrowthToSizeGCRatio := 0.333333. "By default GC after scavenge if heap has grown by a third since the last GC".
+
+	"Everything is in place: the heap can be accessed (e.g. by printAllStacks)."
+	heapInitialized := true
 ]
 
 { #category : 'free space' }
@@ -7162,7 +7184,7 @@ SpurMemoryManager >> initializePostBootstrap [
 	pastSpaceStart := scavenger pastSpace start.
 	scavengeThreshold := scavenger eden limit
 							- coInterpreter interpreterAllocationReserveBytes.
-
+	heapInitialized := true
 ]
 
 { #category : 'gc - global' }
@@ -7724,6 +7746,17 @@ SpurMemoryManager >> isGrey: objOop [
 	^((self longAt: objOop) >> self greyBitShift bitAnd: 1) ~= 0
 ]
 
+{ #category : 'initialization' }
+SpurMemoryManager >> isHeapInitialized [
+	"Answer whether the heap has been loaded and its objects can be accessed.
+	 Before that, specialObjectsOop still holds the address read from the image
+	 header, and the heap may not even be mapped. Debug printing code
+	 (e.g. printAllStacks, called from error()) must check this first."
+
+	<api>
+	^ heapInitialized
+]
+
 { #category : 'debug support' }
 SpurMemoryManager >> isHiddenObj: objOop [
 	^(self classIndexOf: objOop) <= self lastClassIndexPun
@@ -8068,8 +8101,8 @@ SpurMemoryManager >> isPermSpaceRememberedSetSane [
 				              fetchPointer: 0
 				              ofMaybeForwardedObject: aForwardedPermSpaceObject.
 
-			refersOldSpace := self getMemoryMap isYoungObject: referenced.
-			refersNewSpace := self getMemoryMap isOldObject: referenced.
+			refersOldSpace := self getMemoryMap isOldObject: referenced.
+			refersNewSpace := self getMemoryMap isYoungObject: referenced.
 
 			(self
 				 isPermSpaceRememberedSetSaneMember: aForwardedPermSpaceObject
@@ -8125,6 +8158,24 @@ SpurMemoryManager >> isPermSpaceRememberedSetSaneMember: objOop withNewSpaceRefs
 		^ false ].
 	
 	^ true.
+]
+
+{ #category : 'store check' }
+SpurMemoryManager >> isPermStoreCheckNeededFor: valueObj [
+	"Answer whether storing valueObj into a perm object that is not remembered yet requires
+	 remembering it: valueObj is a heap object outside perm space, other than the fixed known objects."
+
+	<inline: true>
+	(self isImmediate: valueObj)
+		ifTrue: [ ^ false ].
+
+	(self getMemoryMap isPermanentObject: valueObj) 
+		ifTrue: [ ^ false ].
+
+	(self isFixedKnownObject: valueObj)
+		ifTrue: [ ^ false ].
+
+	^ self isInObjectMemory: valueObj
 ]
 
 { #category : 'object testing' }
@@ -8350,8 +8401,8 @@ SpurMemoryManager >> isValidObjStackPage: objStackPage myIndex: myx [
 		[objStackInvalidBecause := 'wrong myx'.
 		 invalidObjStackPage := objStackPage.
 		 ^false].
-	(marking and: [(self isMarked: objStackPage) not]) ifTrue:
-		[objStackInvalidBecause := 'marking but page is unmarked'.
+	((marking or: [self isMarked: hiddenRootsObj]) and: [(self isMarked: objStackPage) not]) ifTrue:
+		[objStackInvalidBecause := 'page should be marked but is unmarked'.
 		 invalidObjStackPage := objStackPage.
 		 ^false].
 	^true
@@ -9236,13 +9287,13 @@ SpurMemoryManager >> markLoopFrom: objOop [
 			[ index > 0 ] whileTrue: [
 				index := index - 1.
 				field := self fetchPointer: index ofObject: objToScan.
-				((self isNonImmediate: field) and: [(self isPermanent: field) not]) ifTrue: [ 
+				(self isNonImmediate: field) ifTrue: [ 
 					(self isForwarded: field) ifTrue: [ "fixFollowedField: is /not/ inlined"
 						field := self
 							         fixFollowedField: index
 							         ofObject: objToScan
 							         withInitialValue: field ].
-					(self markAndShouldScan: field) ifTrue: [
+					((self isPermanent: field) not and: [self markAndShouldScan: field]) ifTrue: [
 						index > 0 ifTrue: [
 							(self topOfObjStack: markStack) ~= objToScan ifTrue: [
 								self push: objToScan onObjStack: markStack ].
@@ -9635,17 +9686,23 @@ SpurMemoryManager >> moveToPermSpaceAllOldObjects [
 	"Clearing the flag for all"
 	becomeEffectsFlags := 0.
 
+	"The perm remembered sets are not updated object by object: recreateFromPermSpaceRememberedSet
+	 rebuilds both of them below, and nothing in between can scavenge or collect. Updating them
+	 here gave almost every moved object an entry (its referents are not moved yet), and those
+	 entries are dropped by the rebuild anyway. With millions of objects, growing the perm to old
+	 set took most of the time of the move."
 	self allOldSpaceObjectsDo: [ :objOop |
 		"If it is a hidden Object of the VM, we skip it"
 		((self classIndexOf: objOop) <= self classIsItselfClassIndexPun)
 			ifFalse: [
-			(self isValidToMoveToPermSpace: objOop) 
-				ifTrue: [ self doMoveToPermSpace: objOop addToRememberedSet: true ]]].
+			(self isValidToMoveToPermSpace: objOop)
+				ifTrue: [ self doMoveToPermSpace: objOop addToRememberedSet: false ]]].
 
 	self allPermSpaceNonForwardedObjectsDo: [ :permObj |
 		self followForwardedObjectFields: permObj toDepth: 0 ].
 
 	self recreateFromPermSpaceRememberedSet.
+	self assert: self isPermSpaceRememberedSetSane.
 
 	becomeEffectsFlags := BecamePointerObjectFlag + BecameActiveClassFlag
 		                      bitOr: BecameCompiledMethodFlag.
@@ -10736,19 +10793,10 @@ SpurMemoryManager >> possiblePermObjectStoreInto: destObj value: valueObj [
 	(self isRemembered: destObj)
 		ifTrue: [ ^ self ].
 
-	(self isImmediate: valueObj)
-		ifTrue: [ ^ self ].
-
 	(self getMemoryMap isPermanentObject: destObj) 
 		ifFalse: [ ^ self ].
 
-	(self getMemoryMap isPermanentObject: valueObj) 
-		ifTrue: [ ^ self ].
-		
-	(self isFixedKnownObject: valueObj)
-		ifTrue: [ ^ self ].
-
-	(self isInObjectMemory: valueObj)
+	(self isPermStoreCheckNeededFor: valueObj)
 		ifFalse: [ ^ self ].
 		
 	self getFromPermToNewSpaceRememberedSet remember: destObj.
@@ -11509,6 +11557,9 @@ SpurMemoryManager >> queueMourner: anEphemeronOrWeakArray [
 				   or: [(self formatOf: anEphemeronOrWeakArray) = self weakArrayFormat]]).
 	self deny: ((self formatOf: anEphemeronOrWeakArray) = self ephemeronFormat
 				and: [self is: anEphemeronOrWeakArray onObjStack: mournQueue]).
+	"The mourn queue is created by the first full GC, but a scavenge may fire ephemerons before."
+	mournQueue = nilObj ifTrue:
+		[self initializeMournQueue].
 	self push: anEphemeronOrWeakArray onObjStack: mournQueue
 ]
 
@@ -11684,8 +11735,11 @@ SpurMemoryManager >> recreateFromPermSpaceRememberedSet [
 		ObjectsDo: [ :aPermSpaceObject | 
 			| slotIndex referenced numPointerSlots refersNewSpace refersOldSpace |
 	
-		"We clear the bit of all remembered objects, it will be recalculated"
-		self setIsRememberedOf: aPermSpaceObject to: false.	
+		"We clear the bit of all remembered objects, it will be recalculated.
+		 Only write when it is set: perm space may be mapped copy-on-write, and an unconditional
+		 store copies every page of it after any become that involves a perm object."
+		(self isRemembered: aPermSpaceObject) ifTrue:
+			[ self setIsRememberedOf: aPermSpaceObject to: false ].
 		numPointerSlots := self numPointerSlotsOf: aPermSpaceObject.	
 		
 		refersNewSpace := false.
@@ -11693,15 +11747,20 @@ SpurMemoryManager >> recreateFromPermSpaceRememberedSet [
 	
 		slotIndex := 0.
 
-		[ refersNewSpace not and: [slotIndex < numPointerSlots]  ]
-			whileTrue: [ 
+		"Visit every slot, also after a young referent is found: a perm object moved by an earlier
+		 move can point to objects that this move forwarded. Store the followed value back, as this
+		 object may end up in no remembered set, so no GC would follow (and fix) that field later."
+		[ slotIndex < numPointerSlots ]
+			whileTrue: [
 				referenced := self fetchPointer: slotIndex ofObject: aPermSpaceObject.
 
 				"We check if we have an object in the pointer slots of objOop"
 					((self isNonImmediate: referenced) and: [self isInObjectMemory: referenced ])
-						ifTrue: [ 
+						ifTrue: [
 							(self isForwarded: referenced)
-								ifTrue: [ referenced := self followForwarded: referenced ].
+								ifTrue: [
+									referenced := self followForwarded: referenced.
+									self storePointerUnchecked: slotIndex ofObject: aPermSpaceObject withValue: referenced ].
 
 
 							(self isFixedKnownObject: referenced)
@@ -12313,6 +12372,15 @@ SpurMemoryManager >> setNextFreeChunkOf: freeChunk withValue: nextFreeChunk isLi
 SpurMemoryManager >> setPermSpaceFreeStart: aValue [
 
 	permSpaceFreeStart := aValue
+]
+
+{ #category : 'accessing' }
+SpurMemoryManager >> setUseMMapWhenPossible: aValue [
+
+	<api>
+	<var: #aValue type: #sqInt>
+
+	useMMapWhenPossible := aValue
 ]
 
 { #category : 'word size' }
@@ -13160,13 +13228,17 @@ SpurMemoryManager >> swizzleFieldsOfFreeChunk: chunk [
 
 { #category : 'snapshot' }
 SpurMemoryManager >> swizzleFieldsOfObject: oop [
-	| fieldAddr fieldOop |
+	"Write only the fields that change: the perm space can be mapped copy-on-write,
+	 and writing a field, even with its own value, makes its page private."
+	| fieldAddr fieldOop swizzledOop |
 	<inline: true>
 	fieldAddr := oop + (self lastPointerOfWhileSwizzling: oop).
 	[self oop: fieldAddr isGreaterThanOrEqualTo: oop + self baseHeaderSize] whileTrue:
 		[fieldOop := self longAt: fieldAddr.
 		 (self isNonImmediate: fieldOop) ifTrue:
-			[self longAt: fieldAddr put: (segmentManager swizzleObj: fieldOop)].
+			[swizzledOop := segmentManager swizzleObj: fieldOop.
+			 swizzledOop ~= fieldOop ifTrue:
+				[self longAt: fieldAddr put: swizzledOop]].
 		 fieldAddr := fieldAddr - self bytesPerOop]
 ]
 

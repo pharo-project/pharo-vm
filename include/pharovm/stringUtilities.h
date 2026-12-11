@@ -27,15 +27,18 @@ EXPORT(char*) vm_string_concat(const char *first, const char *second);
 
 /**
  * Converts an utf-8 string into an utf-16 string. This is typically used for calling win32 APIs
+ * There is the variation with size and not needing to have a 0-terminated string.
  * The result must be freed with free.
  */
 EXPORT(uint16_t*) vm_string_convert_utf8_to_utf16(const char *utf8String);
+EXPORT(uint16_t*) vm_string_convert_utf8_to_utf16_size(const char *utf8String, size_t stringLength);
 
 /**
  * Converts an utf-8 string into an utf-16 string. This is typically used for calling win32 APIs
  * The result must be freed with free.
  */
 EXPORT(char*) vm_string_convert_utf16_to_utf8(const uint16_t *utf16String);
+
 
 #endif
 

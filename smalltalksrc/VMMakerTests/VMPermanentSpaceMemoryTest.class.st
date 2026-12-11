@@ -28,6 +28,47 @@ VMPermanentSpaceMemoryTest >> testAllInstancesReturnsObjectsInPermSpace [
 ]
 
 { #category : 'tests - become' }
+VMPermanentSpaceMemoryTest >> testBecomingOneWayOfObjectMovedToPermSpaceSucceeds [
+	"Moving an object to perm space does not pin it: it can still be become'd,
+	 as a class or a method moved to perm space must be when the image reshapes it."
+
+	| permanentObject replacement arrFrom arrTo |
+	permanentObject := memory moveToPermSpace: (self newOldSpaceObjectWithSlots: 1).
+	self deny: (memory isPinned: permanentObject).
+
+	replacement := self newOldSpaceObjectWithSlots: 1.
+	arrFrom := self newArrayWithSlots: 1.
+	arrTo := self newArrayWithSlots: 1.
+	memory storePointer: 0 ofObject: arrFrom withValue: permanentObject.
+	memory storePointer: 0 ofObject: arrTo withValue: replacement.
+
+	self assert: (memory become: arrFrom with: arrTo twoWay: false copyHash: false) equals: PrimNoErr.
+	self assert: (memory isForwarded: permanentObject)
+]
+
+{ #category : 'tests - become' }
+VMPermanentSpaceMemoryTest >> testBecomingOneWayOfPermanentObjectFollowsItInProfileSemaphore [
+	"profileSemaphore is a VM root (keepObjectInVMVariable2: stores into it). After a become it must
+	 be followed like the rest of the profile state, or it keeps the forwarder instead of the object.
+	 The bug is not specific to perm space; a perm object is used as in the other become tests."
+
+	| permanentObject oldReplacement arrFrom arrTo ec |
+	permanentObject := self newPermanentObjectWithSlots: 1.
+	oldReplacement := self newOldSpaceObjectWithSlots: 0.
+	self keepObjectInVMVariable2: permanentObject.
+
+	arrFrom := self newArrayWithSlots: 1.
+	arrTo := self newArrayWithSlots: 1.
+	memory storePointer: 0 ofObject: arrFrom withValue: permanentObject.
+	memory storePointer: 0 ofObject: arrTo withValue: oldReplacement.
+	ec := memory become: arrFrom with: arrTo twoWay: false copyHash: false.
+
+	self assert: ec equals: PrimNoErr.
+	self assert: (memory isForwarded: permanentObject).
+	self assert: self keptObjectInVMVariable2 equals: oldReplacement
+]
+
+{ #category : 'tests - become' }
 VMPermanentSpaceMemoryTest >> testBecomingOneWayOfPermanentObjectWithOldObject [
 
 	| permanentObject oldReplacement arrFrom arrTo ec youngObjectReferencingPermanent oldObjectReferencingPermanent permanentObjectReferencingPermanent |
@@ -227,6 +268,26 @@ VMPermanentSpaceMemoryTest >> testBecomingOneWayOfPermanentObjectWithYoungObject
 	self assert: (memory fetchPointer: 0 ofObject: oldObjectReferencingPermanent) equals: oldReplacement.
 	self assert: (memory fetchPointer: 0 ofObject: youngObjectReferencingPermanent) equals: oldReplacement.
 	self assert: (memory fetchPointer: 0 ofObject: permanentObjectReferencingPermanent) equals: oldReplacement.
+]
+
+{ #category : 'tests - become' }
+VMPermanentSpaceMemoryTest >> testBecomingOneWayOfPinnedPermanentObjectIsRefused [
+	"A perm object pinned explicitly (for example passed to FFI) stays pinned in place,
+	 and become still refuses it."
+
+	| permanentObject replacement arrFrom arrTo |
+	permanentObject := memory moveToPermSpace: (self newOldSpaceObjectWithSlots: 1).
+	memory pinObject: permanentObject.
+	self assert: (memory isPinned: permanentObject).
+
+	replacement := self newOldSpaceObjectWithSlots: 1.
+	arrFrom := self newArrayWithSlots: 1.
+	arrTo := self newArrayWithSlots: 1.
+	memory storePointer: 0 ofObject: arrFrom withValue: permanentObject.
+	memory storePointer: 0 ofObject: arrTo withValue: replacement.
+
+	self assert: (memory become: arrFrom with: arrTo twoWay: false copyHash: false) equals: PrimErrObjectIsPinned.
+	self deny: (memory isForwarded: permanentObject)
 ]
 
 { #category : 'tests - become' }
@@ -651,6 +712,34 @@ VMPermanentSpaceMemoryTest >> testBecomingTwoWayOfPermanentObjectWithYoungObject
 	self assert: memory isPermSpaceRememberedSetSane.
 ]
 
+{ #category : 'tests - become' }
+VMPermanentSpaceMemoryTest >> testBecomingTwoWayOfPermanentObjectWithYoungReferentLeavesCloneOutOfOldSet [
+	"An out-of-place two-way become clones the perm object into perm space. The clone refers to a
+	 young object, so it belongs in the perm to new space remembered set, not in the old one."
+
+	| permanentObject youngReferent oldReplacement arrFrom arrTo ec permanentClone |
+	permanentObject := self newPermanentObjectWithSlots: 2.
+	youngReferent := self newObjectWithSlots: 0.
+	memory storePointer: 0 ofObject: permanentObject withValue: youngReferent.
+	self assert: (memory getFromPermToNewSpaceRememberedSet isInRememberedSet: permanentObject).
+
+	oldReplacement := self newOldSpaceObjectWithSlots: 1.
+
+	arrFrom := self newArrayWithSlots: 1.
+	arrTo := self newArrayWithSlots: 1.
+	memory storePointer: 0 ofObject: arrFrom withValue: permanentObject.
+	memory storePointer: 0 ofObject: arrTo withValue: oldReplacement.
+	ec := memory become: arrFrom with: arrTo twoWay: true copyHash: false.
+
+	self assert: ec equals: PrimNoErr.
+	permanentClone := memory followForwarded: oldReplacement.
+	self assert: (memory isPermanent: permanentClone).
+	self assert: (memory fetchPointer: 0 ofObject: permanentClone) equals: youngReferent.
+
+	self deny: (memory getFromOldSpaceRememberedSet isInRememberedSet: permanentClone).
+	self assert: (memory getFromPermToNewSpaceRememberedSet isInRememberedSet: permanentClone)
+]
+
 { #category : 'test - moving' }
 VMPermanentSpaceMemoryTest >> testCompiledMethodWithMachineCodeIsNotRememberedWhenModified [
 
@@ -756,6 +845,36 @@ VMPermanentSpaceMemoryTest >> testMoveOldObjectInRememberedSetIsMovedFromSet [
 	self deny: (memory getFromPermToOldSpaceRememberedSet isInRememberedSet: permanentObject). 
 	self assert: (memory getFromPermToNewSpaceRememberedSet isInRememberedSet: permanentObject). 
 
+]
+
+{ #category : 'test - moving' }
+VMPermanentSpaceMemoryTest >> testMovingAllOldObjectsKeepsThePermRememberedSetsSane [
+	"More old objects than the 1024 slots a remembered set starts with, each referring to the next
+	 one. One refers to a young object, one to a pinned object, which stays in old space. The objects
+	 need a real class: the move skips class indices up to classIsItselfClassIndexPun."
+
+	| classIndex objects young referrerOfYoung pinned referrerOfPinned firstMoved |
+	classIndex := memory ensureBehaviorHash:
+		              (self newClassInOldSpaceWithSlots: 1 instSpec: memory nonIndexablePointerFormat).
+	objects := (1 to: 1500) collect: [ :i | self newOldSpaceObjectWithSlots: 1 classIndex: classIndex ].
+	1 to: objects size - 1 do: [ :i |
+		memory storePointer: 0 ofObject: (objects at: i) withValue: (objects at: i + 1) ].
+	young := self newZeroSizedObject.
+	referrerOfYoung := self newOldSpaceObjectWithSlots: 1 classIndex: classIndex.
+	memory storePointer: 0 ofObject: referrerOfYoung withValue: young.
+	pinned := memory pinObject: (self newOldSpaceObjectWithSlots: 0 classIndex: classIndex).
+	referrerOfPinned := self newOldSpaceObjectWithSlots: 1 classIndex: classIndex.
+	memory storePointer: 0 ofObject: referrerOfPinned withValue: pinned.
+
+	memory moveToPermSpaceAllOldObjects.
+
+	firstMoved := memory followForwarded: objects first.
+	self assert: (memory isPermanent: firstMoved).
+	self assert: (memory fetchPointer: 0 ofObject: firstMoved) equals: (memory followForwarded: objects second).
+	self deny: (memory isPermanent: pinned).
+	self assert: (memory getFromPermToNewSpaceRememberedSet isInRememberedSet: (memory followForwarded: referrerOfYoung)).
+	self assert: (memory getFromPermToOldSpaceRememberedSet isInRememberedSet: (memory followForwarded: referrerOfPinned)).
+	self assert: memory isPermSpaceRememberedSetSane
 ]
 
 { #category : 'test - moving' }
@@ -1147,6 +1266,90 @@ VMPermanentSpaceMemoryTest >> testPassingTwoObjectsToPermSpaceUpdatesForwarderIn
 	self assert: (memory fetchPointer: 0 ofObject: permanentObject1) equals: permanentObject2
 ]
 
+{ #category : 'tests - become' }
+VMPermanentSpaceMemoryTest >> testPermForwarderReferencedFromLargeOldObjectIsFollowedByFullGC [
+	"An old object with more than traceImmediatelySlotLimit strong slots is scanned by the
+	 large-object branch of markLoopFrom:. A field holding a forwarder that lives in perm space
+	 must be followed there, as in the small-object branch."
+
+	| permanentObject oldReplacement largeOldObject arrFrom arrTo |
+	permanentObject := self newPermanentObjectWithSlots: 1.
+
+	largeOldObject := self newOldSpaceArrayWithSlots: memory traceImmediatelySlotLimit + 1.
+	memory storePointer: 0 ofObject: largeOldObject withValue: permanentObject.
+	self keepObjectInVMVariable1: largeOldObject.
+
+	oldReplacement := self newOldSpaceObjectWithSlots: 0.
+	self keepObjectInVMVariable3: oldReplacement.
+
+	arrFrom := self newArrayWithSlots: 1.
+	arrTo := self newArrayWithSlots: 1.
+	memory storePointer: 0 ofObject: arrFrom withValue: permanentObject.
+	memory storePointer: 0 ofObject: arrTo withValue: oldReplacement.
+	self assert: (memory become: arrFrom with: arrTo twoWay: false copyHash: false) equals: PrimNoErr.
+	self assert: (memory isForwarded: permanentObject).
+
+	memory fullGC.
+
+	self
+		assert: (memory fetchPointer: 0 ofObject: self keptObjectInVMVariable1)
+		equals: self keptObjectInVMVariable3
+]
+
+{ #category : 'test - moving' }
+VMPermanentSpaceMemoryTest >> testPermObjectMovedInEarlierBulkDoesNotPointToForwarderAfterLaterBulk [
+
+	"A perm object moved by one bulk move points to an old object that a later bulk move
+	 moves too. The perm object must then point to the new perm copy, not to the forwarder
+	 left in old space: it is in no remembered set any more, so no GC would fix it."
+	| oldObject1 oldObject2 array1 array2 permanentObject1 permanentObject2 |
+
+	oldObject1 := self newOldSpaceObjectWithSlots: 1.
+	oldObject2 := self newOldSpaceObjectWithSlots: 0.
+	memory storePointer: 0 ofObject: oldObject1 withValue: oldObject2.
+
+	array1 := self newArrayWithSlots: 1.
+	memory storePointer: 0 ofObject: array1 withValue: oldObject1.
+	memory moveToPermSpaceInBulk: array1.
+	permanentObject1 := memory fetchPointer: 0 ofObject: array1.
+
+	array2 := self newArrayWithSlots: 1.
+	memory storePointer: 0 ofObject: array2 withValue: oldObject2.
+	memory moveToPermSpaceInBulk: array2.
+	permanentObject2 := memory fetchPointer: 0 ofObject: array2.
+
+	self deny: (memory isForwarded: (memory fetchPointer: 0 ofObject: permanentObject1)).
+	self assert: (memory fetchPointer: 0 ofObject: permanentObject1) equals: permanentObject2
+]
+
+{ #category : 'test - moving' }
+VMPermanentSpaceMemoryTest >> testPermObjectMovedInEarlierBulkKeepsReferentAfterLaterBulkAndFullGCs [
+
+	"Same as above, end to end: after the later bulk move, full GCs free the forwarder.
+	 The perm object must still reach the object it referenced (checked by its hash)."
+	| oldObject1 oldObject2 oldObject2Hash array1 array2 permanentObject1 |
+
+	oldObject1 := self newOldSpaceObjectWithSlots: 1.
+	oldObject2 := self newOldSpaceObjectWithSlots: 0.
+	memory storePointer: 0 ofObject: oldObject1 withValue: oldObject2.
+	oldObject2Hash := memory hashBitsOf: oldObject2.
+
+	array1 := self newArrayWithSlots: 1.
+	memory storePointer: 0 ofObject: array1 withValue: oldObject1.
+	memory moveToPermSpaceInBulk: array1.
+	permanentObject1 := memory fetchPointer: 0 ofObject: array1.
+
+	array2 := self newArrayWithSlots: 1.
+	memory storePointer: 0 ofObject: array2 withValue: oldObject2.
+	memory moveToPermSpaceInBulk: array2.
+
+	memory fullGC.
+	memory fullGC.
+
+	self assert: (memory getMemoryMap isPermanentObject: (memory fetchPointer: 0 ofObject: permanentObject1)).
+	self assert: (memory hashBitsOf: (memory fetchPointer: 0 ofObject: permanentObject1)) equals: oldObject2Hash
+]
+
 { #category : 'test - moving' }
 VMPermanentSpaceMemoryTest >> testPermObjectPointingToOldSpaceIsUpdatedWhenCompactingForSaving [
 
@@ -1168,7 +1371,63 @@ VMPermanentSpaceMemoryTest >> testPermObjectPointingToOldSpaceIsUpdatedWhenCompa
 
 	memory garbageCollectForSnapshot.
 
-	self assert: (memory hashBitsOf: (memory fetchPointer: 0 ofObject: permanentObject1)) equals: oldObject2Hash 
+	self assert: (memory hashBitsOf: (memory fetchPointer: 0 ofObject: permanentObject1)) equals: oldObject2Hash
+]
+
+{ #category : 'test - moving' }
+VMPermanentSpaceMemoryTest >> testPermObjectsPointingToOldSpaceAreUpdatedWhenRememberedSetMovesInMultiPassCompaction [
+
+	"The compactor unpins the perm-to-old remembered set during compaction, so its array
+	 can move in one pass. The next passes must not walk it through a stale pointer."
+	| permanentObjects oldObjects oldObjectHashes |
+
+	"A hole bigger than the remembered set array, then a fresh array after the hole,
+	 so the array moves down early and its old location is reused in later passes."
+	self newOldSpaceObjectWithSlots: 3000.
+	memory getFromPermToOldSpaceRememberedSet emptyRememberedSet.
+
+	"Three perm objects in the remembered set: entries after the first one are read
+	 through the array. The referenced old objects are above the array, so they move later."
+	permanentObjects := OrderedCollection new.
+	oldObjects := OrderedCollection new.
+	3 timesRepeat: [ | oldObject1 oldObject2 |
+		oldObject1 := self newOldSpaceObjectWithSlots: 1.
+		oldObject2 := self newOldSpaceObjectWithSlots: 2000.
+		memory storePointer: 0 ofObject: oldObject1 withValue: oldObject2.
+		oldObjects add: oldObject2.
+		permanentObjects add: (memory moveToPermSpace: oldObject1) ].
+	oldObjectHashes := oldObjects collect: [ :each | memory hashBitsOf: each ].
+
+	"One saved first field per pass forces a multi-pass compaction."
+	memory compactor savedFirstFieldSpaceMaxSlots: 1.
+	memory garbageCollectForSnapshot.
+
+	permanentObjects with: oldObjectHashes do: [ :permanentObject :oldObjectHash |
+		self
+			assert: (memory hashBitsOf: (memory fetchPointer: 0 ofObject: permanentObject))
+			equals: oldObjectHash ]
+]
+
+{ #category : 'tests - become' }
+VMPermanentSpaceMemoryTest >> testPermSpaceRememberedSetIsSaneWithPermForwarderToOldObject [
+	"A perm forwarder to an old object is in the perm to old space remembered set, which is right.
+	 The sanity check must classify its target as old, not young."
+
+	| permanentObject oldReplacement arrFrom arrTo ec |
+	permanentObject := self newPermanentObjectWithSlots: 1.
+	oldReplacement := self newOldSpaceObjectWithSlots: 0.
+	self keepObjectInVMVariable3: oldReplacement.
+
+	arrFrom := self newArrayWithSlots: 1.
+	arrTo := self newArrayWithSlots: 1.
+	memory storePointer: 0 ofObject: arrFrom withValue: permanentObject.
+	memory storePointer: 0 ofObject: arrTo withValue: oldReplacement.
+	ec := memory become: arrFrom with: arrTo twoWay: false copyHash: false.
+
+	self assert: ec equals: PrimNoErr.
+	self assert: (memory isForwarded: permanentObject).
+	self assert: (memory getFromPermToOldSpaceRememberedSet isInRememberedSet: permanentObject).
+	self assert: memory isPermSpaceRememberedSetSane
 ]
 
 { #category : 'test - moving' }
@@ -1301,6 +1560,37 @@ VMPermanentSpaceMemoryTest >> testPermanentObjectUpdatedToTrueIsRemovedFromRemem
 
 ]
 
+{ #category : 'tests - pinning' }
+VMPermanentSpaceMemoryTest >> testPinnedPermanentObjectReferencedFromPermSpaceSurvivesFullGC [
+
+	| permanentObject permanentReferrer |
+	permanentObject := self newPermanentByteObjectOfSize: 4.
+	permanentReferrer := self newPermanentObjectWithSlots: 1.
+	memory storePointer: 0 ofObject: permanentReferrer withValue: permanentObject.
+
+	memory pinObject: permanentObject.
+	memory fullGC.
+
+	self assert: (memory fetchPointer: 0 ofObject: permanentReferrer) equals: permanentObject.
+	self deny: (memory isForwarded: permanentObject).
+	self deny: (memory isFreeObject: permanentObject).
+	self assert: (memory fetchClassOfNonImm: permanentObject) equals: memory classByteArray
+]
+
+{ #category : 'tests - pinning' }
+VMPermanentSpaceMemoryTest >> testPinningPermanentObjectKeepsItInPlace [
+	"Perm objects never move: pinning one must not clone it to old space. The clone left a perm
+	 forwarder that the next full GC frees (cleanUpPermSpaceForwarders), while perm objects still
+	 referencing it are not followed: a perm method literal passed to FFI became a free chunk."
+
+	| permanentObject |
+	permanentObject := self newPermanentByteObjectOfSize: 4.
+
+	self assert: (memory pinObject: permanentObject) equals: permanentObject.
+	self assert: (memory isPinned: permanentObject).
+	self deny: (memory isForwarded: permanentObject)
+]
+
 { #category : 'test - moving' }
 VMPermanentSpaceMemoryTest >> testReferencingAnObjectFromOldEphemeronIsNotFired [
 
@@ -1404,35 +1694,4 @@ VMPermanentSpaceMemoryTest >> testReferencingAnObjectFromYoungWeakObjectIsNotNil
 
 	self assert: (memory fetchPointer: 0 ofObject: weakObject) equals: permanentObject.
 
-]
-
-{ #category : 'tests - pinning' }
-VMPermanentSpaceMemoryTest >> testPinningPermanentObjectKeepsItInPlace [
-	"Perm objects never move: pinning one must not clone it to old space. The clone left a perm
-	 forwarder that the next full GC frees (cleanUpPermSpaceForwarders), while perm objects still
-	 referencing it are not followed: a perm method literal passed to FFI became a free chunk."
-
-	| permanentObject |
-	permanentObject := self newPermanentByteObjectOfSize: 4.
-
-	self assert: (memory pinObject: permanentObject) equals: permanentObject.
-	self assert: (memory isPinned: permanentObject).
-	self deny: (memory isForwarded: permanentObject)
-]
-
-{ #category : 'tests - pinning' }
-VMPermanentSpaceMemoryTest >> testPinnedPermanentObjectReferencedFromPermSpaceSurvivesFullGC [
-
-	| permanentObject permanentReferrer |
-	permanentObject := self newPermanentByteObjectOfSize: 4.
-	permanentReferrer := self newPermanentObjectWithSlots: 1.
-	memory storePointer: 0 ofObject: permanentReferrer withValue: permanentObject.
-
-	memory pinObject: permanentObject.
-	memory fullGC.
-
-	self assert: (memory fetchPointer: 0 ofObject: permanentReferrer) equals: permanentObject.
-	self deny: (memory isForwarded: permanentObject).
-	self deny: (memory isFreeObject: permanentObject).
-	self assert: (memory fetchClassOfNonImm: permanentObject) equals: memory classByteArray
 ]
