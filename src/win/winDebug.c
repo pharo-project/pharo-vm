@@ -32,7 +32,7 @@ int threadIDCount = 0;
 EXPORT(void) logErrorFromGetLastError(char* message){
 	DWORD errorCode = GetLastError();
 	char* errorMessage = formatMessageFromErrorCode(errorCode);
-	logError("%s: %d, %s", message, errorCode, errorMessage);
+	logError("%s: %d, %s", message, errorCode, errorMessage ? errorMessage : "unknown error");
 	free(errorMessage);
 }
 
@@ -50,10 +50,22 @@ EXPORT(char*) formatMessageFromErrorCode(int errorCode){
 	}
 
 	int requiredSize = WideCharToMultiByte(CP_UTF8, 0, wideBuffer, -1, NULL, 0, NULL, 0);
+	if(requiredSize <= 0){
+		LocalFree(wideBuffer);
+		return NULL;
+	}
 
 	buffer = malloc(requiredSize * sizeof(char));
+	if(buffer == NULL){
+		LocalFree(wideBuffer);
+		return NULL;
+	}
 
-	WideCharToMultiByte(CP_UTF8, 0, wideBuffer, -1, buffer, requiredSize, NULL, 0);
+	if(WideCharToMultiByte(CP_UTF8, 0, wideBuffer, -1, buffer, requiredSize, NULL, 0) <= 0){
+		free(buffer);
+		LocalFree(wideBuffer);
+		return NULL;
+	}
 
 	LocalFree(wideBuffer);
 
@@ -509,8 +521,11 @@ EXPORT(int) vfprintf_impl(FILE * stream, const char * format, va_list arg){
 
 	FILE* errorLog;
 
-	if(errorLog = getErrorLogFile()){
-		vfprintf(errorLog, format, arg);
+	if((errorLog = getErrorLogFile()) != NULL){
+		va_list argCopy;
+		va_copy(argCopy, arg);
+		vfprintf(errorLog, format, argCopy);
+		va_end(argCopy);
 		fflush(errorLog);
 		notifyDebugWindow();
 	}
