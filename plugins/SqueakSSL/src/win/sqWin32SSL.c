@@ -573,6 +573,40 @@ sqInt sqConnectSSL(sqInt handle, char* srcBuf, sqInt srcLen, char *dstBuf, sqInt
 
 	logTrace("InitializeSecurityContext returned: %x\n", ret);
 
+	if(ret == SEC_I_INCOMPLETE_CREDENTIALS && !(sslFlags & ISC_REQ_USE_SUPPLIED_CREDS)) {
+		/* The server requested a client certificate, but none was configured.
+		   Continue the handshake anonymously (sending an empty client Certificate
+		   message) by retrying with ISC_REQ_USE_SUPPLIED_CREDS. */
+		logTrace("sqConnectSSL: Server requested client cert; continuing anonymously\n");
+		int i;
+		for(i = 0; i < (int)ssl->sbdOut.cBuffers; i++) {
+			if(ssl->outbuf[i].pvBuffer) {
+				FreeContextBuffer(ssl->outbuf[i].pvBuffer);
+				ssl->outbuf[i].pvBuffer = NULL;
+			}
+			ssl->outbuf[i].BufferType = SECBUFFER_EMPTY;
+			ssl->outbuf[i].cbBuffer = 0;
+		}
+		ssl->inbuf[0].BufferType = SECBUFFER_TOKEN;
+		ssl->inbuf[0].cbBuffer = ssl->dataLen;
+		ssl->inbuf[0].pvBuffer = ssl->dataBuf;
+		ssl->inbuf[1].BufferType = SECBUFFER_EMPTY;
+		ssl->inbuf[1].cbBuffer = 0;
+		ssl->inbuf[1].pvBuffer = NULL;
+		ssl->inbuf[2].BufferType = SECBUFFER_EMPTY;
+		ssl->inbuf[2].cbBuffer = 0;
+		ssl->inbuf[2].pvBuffer = NULL;
+		ssl->inbuf[3].BufferType = SECBUFFER_EMPTY;
+		ssl->inbuf[3].cbBuffer = 0;
+		ssl->inbuf[3].pvBuffer = NULL;
+
+		sslFlags |= ISC_REQ_USE_SUPPLIED_CREDS;
+		ret = InitializeSecurityContext(&ssl->sslCred, &ssl->sslCtxt, serverName,
+										sslFlags, 0, 0, &ssl->sbdIn, 0, NULL,
+										&ssl->sbdOut, &retFlags, NULL);
+		logTrace("InitializeSecurityContext (anonymous retry) returned: %x\n", ret);
+	}
+
 	if(ssl->loglevel) sqPrintSBD("Input Buffers:", ssl->sbdIn);
 	if(ssl->loglevel) sqPrintSBD("Output Buffers:", ssl->sbdOut);
 
