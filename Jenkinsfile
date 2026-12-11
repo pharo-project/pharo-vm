@@ -160,8 +160,8 @@ def runBuild(platformName, configuration, headless = true, someAdditionalParamet
 	}
 }
 
-def runBuildFromSources(platformName, configuration, headless = true){
-	cleanWs()
+def runBuildFromSources(platformName, configuration, headless = true, deleteDirs = true, disableDeferredWipeout = true){
+   cleanWs(deleteDirs: deleteDirs, disableDeferredWipeout: disableDeferredWipeout)
 	
 	def platform = headless ? platformName : "${platformName}-stockReplacement"
 	def buildDirectory = headless ? "build" :"build-stockReplacement"
@@ -235,8 +235,8 @@ def runUnitTests(platform){
 	}
 }
 
-def runTests(platform, configuration, packages, withWorker, additionalParameters = ""){
-  cleanWs()
+def runTests(platform, configuration, packages, withWorker, additionalParameters = "", deleteDirs = true, disableDeferredWipeout = true){
+  cleanWs(deleteDirs: deleteDirs, disableDeferredWipeout: disableDeferredWipeout)
 
   def stageName = withWorker ? "Tests-${platform}-${configuration}-worker" : "Tests-${platform}-${configuration}"
   def hasWorker = withWorker ? "--worker" : ""
@@ -438,17 +438,24 @@ def uploadPackages(platformNames){
 }
 
 def runInsideDocker(platform, imageName, closure){
-	node('docker20'){
-		cleanWs()
+	
+	def dockerPlatformEquivalence = [:]
+	dockerPlatformEquivalence["Linux-aarch64"] = "linux/arm64"
+	dockerPlatformEquivalence["Linux-armv7l"] = "linux/arm/v7"
+	dockerPlatformEquivalence["Linux-riscv64"] = "linux/riscv64"
+
+	def dockerPlatform = dockerPlatformEquivalence[platform];
+	
+	node('docker'){
 		def image;
 		stage("Build Image ${platform}"){
 			unstash name: "dockerfiles"
-			image = docker.build("pharo-${imageName}","./docker/${imageName}/")
+			image = docker.build("pharo-${imageName}","--platform ${dockerPlatform} ./docker/${imageName}/")
 		}
 		
 		echo "Building using workspace " + env.WORKSPACE
 			
-		image.inside("-v /tmp:/tmp -e HOME=/opt/pharo -u pharo", closure)
+		image.inside("--platform ${dockerPlatform} -v /tmp:/tmp -e HOME=/opt/pharo -u pharo", closure)
 	}
 }
 
@@ -456,7 +463,7 @@ def runTestsUsingDocker(platform, imageName, configuration, packages, withWorker
 	
 	runInsideDocker(platform, imageName){
 		timeout(45){
-			runTests(platform, configuration, packages, withWorker, "--no-default-preferences")
+			runTests(platform, configuration, packages, withWorker, "--no-default-preferences", false, false)
 		}
 	}
 }
@@ -465,7 +472,7 @@ def buildUsingDocker(platform, imageName, configuration, headless=true){
 
 	runInsideDocker(platform, imageName){
 		timeout(45){
-			runBuildFromSources(platform, configuration, headless)
+			runBuildFromSources(platform, configuration, headless, false, false)
 		}
 	}
 }
@@ -532,16 +539,15 @@ try{
 		}	
 	}
 
-	/*
 	dockerBuilders['Linux-aarch64'] = {
 		buildUsingDocker('Linux-aarch64', 'ubuntu-arm64', "CoInterpreter")
 
 		// If we are not in the main branch we want to run the tests as fast as possible
 		if(!isMainBranch()){
-			runTestsUsingDocker('Linux-aarch64', 'ubuntu-arm64', "CoInterpreter", "Kernel.*|Zinc.*", false)
+				runTestsUsingDocker('Linux-aarch64', 'ubuntu-arm64', "CoInterpreter", ".*", false)
 			}else{
 				testsOnMainBranch['Linux-aarch64'] = {
-					runTestsUsingDocker('Linux-aarch64', 'ubuntu-arm64', "CoInterpreter", "Kernel.*|Zinc.*", false)
+					runTestsUsingDocker('Linux-aarch64', 'ubuntu-arm64', "CoInterpreter", ".*", false)
 				}
 			}
 		
@@ -551,22 +557,38 @@ try{
 	}
 
 	dockerBuilders['Linux-armv7l'] = {
-		buildUsingDocker('Linux-armv7l', 'debian10-armv7', "CoInterpreter")	
+		buildUsingDocker('Linux-armv7l', 'debian13-armv7', "CoInterpreter")	
 
 		// If we are not in the main branch we want to run the tests as fast as possible
 		if(!isMainBranch()){
-			runTestsUsingDocker('Linux-armv7l', 'debian10-armv7', "CoInterpreter", "Kernel.*|Zinc.*", false)
+			runTestsUsingDocker('Linux-armv7l', 'debian10-armv7', "CoInterpreter", ".*", false)
 		}else{
 			testsOnMainBranch['Linux-armv7l'] = {
-				runTestsUsingDocker('Linux-armv7l', 'debian10-armv7', "CoInterpreter", "Kernel.*|Zinc.*", false)
+				runTestsUsingDocker('Linux-armv7l', 'debian10-armv7', "CoInterpreter", ".*", false)
 			}
 		}
 		
 		if(isMainBranch()){
-			buildUsingDocker('Linux-armv7l', 'debian10-armv7', "CoInterpreter", false)
+			buildUsingDocker('Linux-armv7l', 'debian13-armv7', "CoInterpreter", false)
 		}
 	}
-	*/
+
+	dockerBuilders['Linux-riscv64'] = {
+		buildUsingDocker('Linux-riscv64', 'debian13-riscv64', "CoInterpreter")
+
+		// If we are not in the main branch we want to run the tests as fast as possible
+		if(!isMainBranch()){
+				runTestsUsingDocker('Linux-riscv64', 'debian13-riscv64', "CoInterpreter", ".*", false)
+			}else{
+				testsOnMainBranch['Linux-riscv64'] = {
+					runTestsUsingDocker('Linux-riscv64', 'debian13-riscv64', "CoInterpreter", ".*", false)
+				}
+			}
+		
+		if(isMainBranch()){
+			buildUsingDocker('Linux-riscv64', 'debian13-riscv64', "CoInterpreter", false)
+		}
+	}
 
 	parallel builders
 
