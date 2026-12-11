@@ -458,6 +458,9 @@ sqInt sqCreateSSL(void)
 
 
     ssl = calloc(1, sizeof(sqSSL));
+    if (ssl == NULL) {
+        return 0;
+    }
     ssl->loglevel = 0;
 
     /* Find a free handle */
@@ -470,8 +473,13 @@ sqInt sqCreateSSL(void)
     if (handle >= handleMax) {
         const int delta = 100;
         /* Resize the handle buffer */
-        handleBuf = (sqSSL**)realloc(handleBuf,
-                                     (handleMax + delta) * sizeof(sqSSL*));
+        sqSSL **newBuf = (sqSSL**)realloc(handleBuf,
+                                          (handleMax + delta) * sizeof(sqSSL*));
+        if (newBuf == NULL) {
+            free(ssl);
+            return 0;
+        }
+        handleBuf = newBuf;
         for (int i = handleMax; i < handleMax + delta; i++) {
             handleBuf[i] = NULL;
         }
@@ -513,6 +521,10 @@ sqInt sqDestroySSL(sqInt handle)
         free(ssl->serverName);
         ssl->serverName = NULL;
     }
+    if (ssl->dataBuf) {
+        free(ssl->dataBuf);
+        ssl->dataBuf = NULL;
+    }
 
     free(ssl);
     handleBuf[handle] = NULL;
@@ -549,11 +561,13 @@ sqInt sqConnectSSL(sqInt handle, char* srcBuf, sqInt srcLen, char* dstBuf,
 
     if (ssl->dataLen + srcLen > ssl->dataMax) {
         /* resize the data buffer */
-        ssl->dataMax += (srcLen < 4096) ? (4096) : (srcLen + 1024);
-        ssl->dataBuf = realloc(ssl->dataBuf, ssl->dataMax);
-        if (!ssl->dataBuf) {
+        sqInt newMax = ssl->dataMax + ((srcLen < 4096) ? (4096) : (srcLen + 1024));
+        char *newBuf = realloc(ssl->dataBuf, newMax);
+        if (!newBuf) {
             return SQSSL_OUT_OF_MEMORY;
         }
+        ssl->dataBuf = newBuf;
+        ssl->dataMax = newMax;
     }
     logTrace("sqConnectSSL: input token %" PRIdSQINT " bytes\n", srcLen);
     memcpy(ssl->dataBuf + ssl->dataLen, srcBuf, srcLen);
@@ -628,11 +642,13 @@ sqInt sqAcceptSSL(sqInt handle, char* srcBuf, sqInt srcLen, char* dstBuf,
 
     if (ssl->dataLen + srcLen > ssl->dataMax) {
         /* resize the data buffer */
-        ssl->dataMax += (srcLen < 4096) ? (4096) : (srcLen + 1024);
-        ssl->dataBuf = realloc(ssl->dataBuf, ssl->dataMax);
-        if (!ssl->dataBuf) {
+        sqInt newMax = ssl->dataMax + ((srcLen < 4096) ? (4096) : (srcLen + 1024));
+        char *newBuf = realloc(ssl->dataBuf, newMax);
+        if (!newBuf) {
             return SQSSL_OUT_OF_MEMORY;
         }
+        ssl->dataBuf = newBuf;
+        ssl->dataMax = newMax;
     }
     logTrace("sqConnectSSL: input token %" PRIdSQINT " bytes\n", srcLen);
     memcpy(ssl->dataBuf + ssl->dataLen, srcBuf, srcLen);
@@ -724,11 +740,13 @@ sqInt sqDecryptSSL(sqInt handle, char* srcBuf, sqInt srcLen, char* dstBuf,
 
     if (ssl->dataLen + srcLen > ssl->dataMax) {
         /* resize the read buffer */
-        ssl->dataMax += (srcLen < 4096) ? (4096) : (srcLen + 1024);
-        ssl->dataBuf = realloc(ssl->dataBuf, ssl->dataMax);
-        if (!ssl->dataBuf) {
+        sqInt newMax = ssl->dataMax + ((srcLen < 4096) ? (4096) : (srcLen + 1024));
+        char *newBuf = realloc(ssl->dataBuf, newMax);
+        if (!newBuf) {
             return SQSSL_OUT_OF_MEMORY;
         }
+        ssl->dataBuf = newBuf;
+        ssl->dataMax = newMax;
     }
     logTrace("sqDecryptSSL: Input data %" PRIdSQINT " bytes\n", srcLen);
     memcpy(ssl->dataBuf + ssl->dataLen, srcBuf, srcLen);
@@ -788,6 +806,7 @@ sqInt sqSetStringPropertySSL(sqInt handle, int propID, char* propName,
 
     if (propLen) {
         property = malloc(propLen + 1);
+        if (property == NULL) return 0;
         memcpy(property, propName, propLen);
         property[propLen] = '\0';
     }
