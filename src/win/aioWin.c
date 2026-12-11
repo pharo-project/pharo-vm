@@ -35,7 +35,11 @@ EXPORT(void) printStatus();
 AioFileDescriptor * aioFileDescriptor_new(){
 
 	AioFileDescriptor* last;
-	AioFileDescriptor* aNewFD = malloc(sizeof(AioFileDescriptor));
+	AioFileDescriptor* aNewFD = calloc(1, sizeof(AioFileDescriptor));
+	if(aNewFD == NULL){
+		logError("Failed to allocate AioFileDescriptor");
+		return NULL;
+	}
 
 	if(fileDescriptorList == NULL){
 		fileDescriptorList = aNewFD;
@@ -228,7 +232,7 @@ EXPORT(void) aioInit(void){
 	interruptEvent = CreateEventW(NULL, TRUE, FALSE, L"InterruptEvent");
 	if(!interruptEvent){
 		char* msg = formatMessageFromErrorCode(GetLastError());
-		logError("Impossible to createEvent: %s", msg);
+		logError("Impossible to createEvent: %s", msg ? msg : "unknown error");
 		free(msg);
 		exit(1);
 	}
@@ -236,7 +240,7 @@ EXPORT(void) aioInit(void){
 	interruptMultiWait = CreateEventW(NULL, TRUE, FALSE, L"InterruptMultiWaitEvent");
 	if(!interruptMultiWait){
 		char* msg = formatMessageFromErrorCode(GetLastError());
-		logError("Impossible to createEvent: %s", msg);
+		logError("Impossible to createEvent: %s", msg ? msg : "unknown error");
 		free(msg);
 		exit(1);
 	}
@@ -266,7 +270,9 @@ EXPORT(void) aioEnable(sqInt fd, void *clientData, int flags){
 	aioFileDescriptor = aioFileDescriptor_find(fd);
 	if(!aioFileDescriptor){
 		aioFileDescriptor = aioFileDescriptor_new();
-		aioFileDescriptor->next = NULL;
+		if(!aioFileDescriptor){
+			return;
+		}
 	}
 
 
@@ -314,7 +320,7 @@ EXPORT(void) aioEnable(sqInt fd, void *clientData, int flags){
 	iResult = ioctlsocket(fd, FIONBIO, &iMode);
 	if (iResult != NO_ERROR){
 		char* msg = formatMessageFromErrorCode(GetLastError());
-		logError("ioctlsocket(FIONBIO, 1): %s", msg);
+		logError("ioctlsocket(FIONBIO, 1): %s", msg ? msg : "unknown error");
 		free(msg);
 	}
 }
@@ -368,7 +374,9 @@ EXPORT(void) aioEnableExternalHandler(sqInt fd, HANDLE handle, void *clientData,
 	aioFileDescriptor = aioFileDescriptor_find(fd);
 	if(!aioFileDescriptor){
 		aioFileDescriptor = aioFileDescriptor_new();
-		aioFileDescriptor->next = NULL;
+		if(!aioFileDescriptor){
+			return;
+		}
 	}
 
 	aioFileDescriptor->fd = fd;
@@ -453,12 +461,21 @@ static HANDLE sliceWaitForMultipleObjects(HANDLE* allHandles, int initialIndex, 
 	HANDLE r;
 	HANDLE* handles;
 	struct sliceData* sliceData = malloc(sizeof(struct sliceData));
+	if(sliceData == NULL){
+		logError("Failed to allocate sliceData");
+		return NULL;
+	}
 
 	sliceData->handles = &(allHandles[initialIndex]);
 	sliceData->size = sizeToProcess;
 	sliceData->microSeconds = microSeconds;
 	
 	handles = malloc(sizeof(HANDLE) * sizeToProcess);
+	if(handles == NULL){
+		free(sliceData);
+		logError("Failed to allocate handles slice");
+		return NULL;
+	}
 	for(int i = 0; i < sizeToProcess; i++){
 		handles[i] = sliceData->handles[i];
 	}
@@ -473,7 +490,10 @@ static HANDLE sliceWaitForMultipleObjects(HANDLE* allHandles, int initialIndex, 
 
 	char* msg = formatMessageFromErrorCode(lastError);
 
-	logError("Error CreateThread: %d - %s", lastError,msg);
+	logError("Error CreateThread: %d - %s", lastError, msg ? msg : "unknown error");
+	free(msg);
+	free(handles);
+	free(sliceData);
 
 	return NULL;
 }
@@ -495,7 +515,11 @@ EXPORT(long) aioPoll(long microSeconds){
 
 	//We need an array with all the handles to process
 	long size = aioFileDescriptor_numberOfHandles();
-	allHandles = malloc(sizeof(HANDLE) *size);
+	allHandles = size > 0 ? malloc(sizeof(HANDLE) * size) : NULL;
+	if(size > 0 && allHandles == NULL){
+		logError("Failed to allocate allHandles in aioPoll");
+		return 0;
+	}
 	aioFileDescriptor_fillHandles(allHandles);
 
 	//Let's calculate the number of threads needed.
@@ -520,6 +544,11 @@ EXPORT(long) aioPoll(long microSeconds){
 
 
 	waitingHandles = malloc(sizeof(HANDLE) * (numberOfThreads + 1));
+	if(waitingHandles == NULL){
+		free(allHandles);
+		logError("Failed to allocate waitingHandles in aioPoll");
+		return 0;
+	}
 
 	heartbeat_poll_enter(microSeconds);
 
@@ -546,6 +575,7 @@ EXPORT(long) aioPoll(long microSeconds){
 
 			free(waitingHandles);
 			free(allHandles);
+			heartbeat_poll_exit(microSeconds);
 
 			return 0;
 		}
@@ -569,13 +599,14 @@ EXPORT(long) aioPoll(long microSeconds){
 
 		char* msg = formatMessageFromErrorCode(lastError);
 
-		logError("Error WaitForMultipleObjecsEx: %d - %s", lastError,msg);
+		logError("Error WaitForMultipleObjecsEx: %d - %s", lastError, msg ? msg : "unknown error");
 		logError("%d - %p - %ld", size+1, waitingHandles, microSeconds);
 
 		free(msg);
 
 		free(waitingHandles);
 		free(allHandles);
+		heartbeat_poll_exit(microSeconds);
 
 		return 0;
 	}
