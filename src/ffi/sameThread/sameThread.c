@@ -33,6 +33,10 @@ void sameThreadCallbackEnter(struct _Runner* runner, struct _CallbackInvocation*
 	VMCallbackContext *vmcc;
 
 	vmcc = malloc(sizeof(VMCallbackContext));
+	if (vmcc == NULL) {
+		fprintf(stderr, "Error; failed to allocate VMCallbackContext\n");
+		return;
+	}
 
 	callback->payload = vmcc;
 
@@ -44,6 +48,7 @@ void sameThreadCallbackEnter(struct _Runner* runner, struct _CallbackInvocation*
 		vmcc->floatregargsp = NULL;
 		ptEnterInterpreterFromCallback(vmcc);
 		fprintf(stderr,"Warning; callback failed to invoke\n");
+		free(vmcc);
 		return;
 	}
 
