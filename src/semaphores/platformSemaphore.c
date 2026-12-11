@@ -67,9 +67,14 @@ semaphore_new(long initialValue){
 	PlatformSemaphore wrapper = malloc(sizeof(sem_t));
     int returnCode;
 
+    if(wrapper == NULL){
+        return NULL;
+    }
+
     returnCode = sem_init(wrapper, 0, initialValue);
 
     if(returnCode != 0){
+        free(wrapper);
         return NULL;
     }
 
@@ -147,7 +152,15 @@ platform_semaphore_free(Semaphore *semaphore){
 Semaphore*
 platform_semaphore_new(int initialValue) {
 	Semaphore *semaphore = (Semaphore *) malloc(sizeof(Semaphore));
-	semaphore->handle = (void *) semaphore_new(initialValue);
+	if(semaphore == NULL) {
+		return NULL;
+	}
+	PlatformSemaphore handle = semaphore_new(initialValue);
+	if(handle == NULL) {
+		free(semaphore);
+		return NULL;
+	}
+	semaphore->handle = (void *) handle;
 	semaphore->wait = platform_semaphore_wait;
 	semaphore->signal = platform_semaphore_signal;
 	semaphore->free = platform_semaphore_free;
