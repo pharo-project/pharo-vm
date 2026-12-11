@@ -189,6 +189,34 @@ def runBuildFromSources(platformName, configuration, headless = true){
 	}
 }
 
+def setBuildStatus(String message, String state) {
+
+	def repoHttpsUrl = scm.getUserRemoteConfigs()[0].getUrl()
+	echo "Repository HTTPS URL: ${repoHttpsUrl}"
+	
+	step([
+		$class: "GitHubCommitStatusSetter",
+			commitShaSource: [$class: 'BuildDataRevisionShaSource'],
+			reposSource: [$class: 'ManuallyEnteredRepositorySource', url: repoHttpsUrl],
+			contextSource: [$class: 'DefaultCommitContextSource'],
+			errorHandlers: [[$class: "ChangingBuildStatusErrorHandler", result: "UNSTABLE"]],
+			statusResultSource: [ $class: "ConditionalStatusResultSource", results: [[$class: "AnyBuildResult", message: message, state: state]] ]
+	]);
+}
+
+def checkCorrectTonelFiles(){
+	timeout(20){
+		def result = sh(script: "PHARO_CI_TESTING_ENVIRONMENT=true  ./vm/Contents/MacOS/Pharo --headless --logLevel=4 ./image/VMMaker.image st --quit ../../../repository/scripts/checkTonelOrder.st ../../../repository/smalltalksrc",
+						label: 'Checking Tonel files',
+						returnStatus: true)
+		if(result == 0){
+			setBuildStatus('Check of Tonel Files', 'SUCCESS')
+		}else{
+			setBuildStatus('Check of Tonel Files', 'FAILURE')
+		}
+	}
+}
+
 def runUnitTests(platform){
 	cleanWs()
 
@@ -211,8 +239,9 @@ def runUnitTests(platform){
 				shell "wget https://files.pharo.org/vm/pharo-spur64/Darwin-x86_64/third-party/libunicorn.2.zip"
 				shell "unzip libunicorn.2.zip  -d ./vm/Contents/MacOS/Plugins"
 
+				checkCorrectTonelFiles()
+
 				timeout(20){
-					shell "PHARO_CI_TESTING_ENVIRONMENT=true  ./vm/Contents/MacOS/Pharo --headless --logLevel=4 ./image/VMMaker.image st --quit ../../../repository/scripts/checkTonelOrder.st ../../../repository/smalltalksrc"
 					shell "PHARO_CI_TESTING_ENVIRONMENT=true  ./vm/Contents/MacOS/Pharo --headless --logLevel=4 ./image/VMMaker.image test --junit-xml-output 'VMMakerTests'"
 					shell "PHARO_CI_TESTING_ENVIRONMENT=true  ./vm/Contents/MacOS/Pharo --headless --logLevel=4 ./image/VMMaker.image test --junit-xml-output 'Slang-Tests'"
 				}
