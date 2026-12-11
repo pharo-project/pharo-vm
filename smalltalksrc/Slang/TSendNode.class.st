@@ -4,8 +4,7 @@ Class {
 	#instVars : [
 		'selector',
 		'receiver',
-		'arguments',
-		'isBuiltinOperator'
+		'arguments'
 	],
 	#category : 'Slang-AST',
 	#package : 'Slang',
@@ -419,18 +418,6 @@ TSendNode >> isBinaryIterativeSend [
 ]
 
 { #category : 'testing' }
-TSendNode >> isBuiltinOperator [
-
-	^ isBuiltinOperator
-]
-
-{ #category : 'testing' }
-TSendNode >> isBuiltinOperator: builtinFlag [
-
-	isBuiltinOperator := builtinFlag.
-]
-
-{ #category : 'testing' }
 TSendNode >> isConditionalSend [
 	"Answer if the receiver is a send of any of the conditionals, ifTrue: ifTrue:ifFalse: et al"
 	^#(	ifTrue:ifFalse: ifFalse:ifTrue: ifTrue: ifFalse:
@@ -751,16 +738,9 @@ TSendNode >> selector: aSymbol [
 { #category : 'accessing' }
 TSendNode >> setSelector: aSymbol receiver: rcvrNode arguments: argList [
 
-	^ self setSelector: aSymbol receiver: rcvrNode arguments: argList isBuiltInOp: false
-]
-
-{ #category : 'accessing' }
-TSendNode >> setSelector: aSymbol receiver: rcvrNode arguments: argList isBuiltInOp: builtinFlag [
-
 	selector := aSymbol.
 	self receiver: rcvrNode.
 	self arguments: argList asArray.
-	isBuiltinOperator := builtinFlag.
 ]
 
 { #category : 'C code generation' }
