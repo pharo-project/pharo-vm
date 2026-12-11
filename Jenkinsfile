@@ -205,14 +205,32 @@ def setBuildStatus(String message, String state) {
 }
 
 def checkCorrectTonelFiles(){
-	timeout(20){
-		def result = sh(script: "PHARO_CI_TESTING_ENVIRONMENT=true  ./vm/Contents/MacOS/Pharo --headless --logLevel=4 ./image/VMMaker.image st --quit ../../../repository/scripts/checkTonelOrder.st ../../../repository/smalltalksrc",
-						label: 'Checking Tonel files',
-						returnStatus: true)
-		if(result == 0){
-			setBuildStatus('Check of Tonel Files', 'SUCCESS')
-		}else{
-			setBuildStatus('Check of Tonel Files', 'FAILURE')
+	cleanWs()
+
+	stage("Tonel Files Validation"){
+		dir('repository') {
+			doCheckout()
+		}
+
+		dir('tonelValidation'){
+			timeout(20){
+
+				shell "wget https://files.pharo.org/get-files/140/pharo-vm-$(uname -s)-$(uname -m)-latest.zip"
+				shell "unzip pharo-vm-$(uname -s)-$(uname -m)-latest.zip"
+				shell "wget https://files.pharo.org/get-files/140/pharoImage-$(uname -m).zip"
+				shell "unzip pharoImage-$(uname -m).zip"
+				def imageName = sh("ls Pharo*.image", returnStdout: true)
+
+				def result = sh(script: "./Pharo.app/Contents/MacOS/Pharo --headless ${imageName} st --quit ../repository/scripts/checkTonelOrder.st ../repository/smalltalksrc",
+								label: 'Checking Tonel files',
+								returnStatus: true)
+				if(result == 0){
+					setBuildStatus('Check of Tonel Files', 'SUCCESS')
+				}else{
+					setBuildStatus('Check of Tonel Files', 'FAILURE')
+					unstable('There are Tonel method order violations')
+				}
+			}
 		}
 	}
 }
@@ -504,13 +522,25 @@ try{
 
 	def parallelBuilderPlatforms = ['Linux-x86_64', 'Darwin-x86_64', 'Windows-x86_64', 'Darwin-arm64']
 	def platforms = parallelBuilderPlatforms // + ['Linux-aarch64', 'Linux-armv7l']
+	def sanityChecks = [:]
 	def builders = [:]
 	def dockerBuilders = [:]
 	def testsOnMainBranch = [:]
 
-	node('Darwin-x86_64'){
-		runUnitTests('Darwin-x86_64')
+	sanityChecks['UnitTests'] = {
+		node('Darwin-x86_64'){
+			runUnitTests('Darwin-x86_64')
+		}
 	}
+
+	sanityChecks['CheckTonelFiles'] = {
+		node('Darwin-arm64'){
+			checkCorrectTonelFiles()
+		}
+	}
+
+	parallel sanityChecks
+
 
 	for (platf in parallelBuilderPlatforms) {
 		// Need to bind the label variable before the closure - can't do 'for (label in labels)'
