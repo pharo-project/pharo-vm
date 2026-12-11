@@ -9,6 +9,11 @@ void* defineFunctionWithAnd(ffi_type* parameters[], sqInt count, void* returnTyp
 	int returnCode; 
 	
 	cif = malloc(sizeof(ffi_cif));
+	if(!cif){
+		primitiveFailFor(PrimErrNoMemory);
+		free(parameters);
+		return NULL;
+	}
 	
 	returnCode = ffi_prep_cif(cif, abi, count, returnType, parameters);
 	
@@ -27,6 +32,11 @@ void* defineVariadicFunction(ffi_type* parameters[], sqInt fixedArgsCount, sqInt
 	int returnCode; 
 	
 	cif = malloc(sizeof(ffi_cif));
+	if(!cif){
+		primitiveFailFor(PrimErrNoMemory);
+		free(parameters);
+		return NULL;
+	}
 	
 	returnCode = ffi_prep_cif_var (cif, abi, fixedArgsCount, totalArguments, returnType, parameters);
 	
@@ -81,17 +91,28 @@ PrimitiveWithDepth(primitiveDefineFunction, 2){
 	receiver = stackValue(returnTypePosition + 2);
 	checkFailed();
 
-	parameters = malloc(count*sizeof(void*));
+	parameters = count > 0 ? malloc(count * sizeof(void*)) : NULL;
+	if(count > 0 && !parameters){
+		primitiveFailFor(PrimErrNoMemory);
+		return;
+	}
 	for (idx = 0; idx < count; idx += 1) {
 		parameters[idx] = (readAddress(stObjectat(paramsArray, idx + 1)));
 	}
-    checkFailed()
+    if(failed()){
+		free(parameters);
+		return;
+	}
 
 	handler = defineFunctionWithAnd(parameters, count, returnType, abiToUse);
     checkFailed();
 
 	setHandler(receiver, handler);
-	checkFailed();
+	if(failed()){
+		free(parameters);
+		free(handler);
+		return;
+	}
 #endif
 	primitiveEnd();
 }
@@ -139,18 +160,29 @@ PrimitiveWithDepth(primitiveDefineVariadicFunction, 2){
 	receiver = stackValue(fixedArgumentsPosition + 3);
 	checkFailed();
 
-	parameters = malloc(totalCount*sizeof(void*));
+	parameters = totalCount > 0 ? malloc(totalCount * sizeof(void*)) : NULL;
+	if(totalCount > 0 && !parameters){
+		primitiveFailFor(PrimErrNoMemory);
+		return;
+	}
 	for (idx = 0; idx < totalCount; idx += 1) {
 		parameters[idx] = (readAddress(stObjectat(paramsArray, idx + 1)));
 	}
-    checkFailed()
+    if(failed()){
+		free(parameters);
+		return;
+	}
 
 	handler = defineVariadicFunction(parameters, fixedArguments, totalCount, returnType, abiToUse);
 
     checkFailed();
 
 	setHandler(receiver, handler);
-	checkFailed();
+	if(failed()){
+		free(parameters);
+		free(handler);
+		return;
+	}
 #endif
 	primitiveEnd();
 }
