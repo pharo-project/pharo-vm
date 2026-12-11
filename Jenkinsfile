@@ -219,7 +219,7 @@ def checkCorrectTonelFiles(){
 				shell "unzip pharo-vm-\$(uname -s)-\$(uname -m)-latest.zip"
 				shell "wget https://files.pharo.org/get-files/140/pharoImage-\$(uname -m).zip"
 				shell "unzip pharoImage-\$(uname -m).zip"
-				def imageName = sh("ls Pharo*.image", returnStdout: true)
+				def imageName = sh(script: "ls Pharo*.image", returnStdout: true).trim()
 
 				def result = sh(script: "./Pharo.app/Contents/MacOS/Pharo --headless ${imageName} st --quit ../repository/scripts/checkTonelOrder.st ../repository/smalltalksrc",
 								label: 'Checking Tonel files',
