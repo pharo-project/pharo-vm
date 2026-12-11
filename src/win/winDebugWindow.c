@@ -56,7 +56,9 @@ INT_PTR DebugWindow_WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
 			EndDialog(hwnd,0);
 			debugWindowHWND = NULL;
 			free(logBuffer);
+			logBuffer = NULL;
 			free(logBufferWide);
+			logBufferWide = NULL;
 			break;
 		}
 
@@ -123,6 +125,9 @@ void scrollToPosition(){
 	 */
 
 	FILE *log = getErrorLogFile();
+	if(log == NULL || logBuffer == NULL || logBufferWide == NULL){
+		return;
+	}
 
 	char logBuffer2[LOGBUFFER_SIZE * 2 + 1];
 
@@ -210,6 +215,9 @@ void scrollToPosition(){
 void updateLogText(){
 	SCROLLINFO scrollInfo;
 	FILE *log = getErrorLogFile();
+	if(log == NULL){
+		return;
+	}
 
 	logLength = ftell(log);
 	logPosition = logLength - LOGBUFFER_SIZE;
@@ -294,18 +302,26 @@ EXPORT(void) openDebugWindow(void* parentHwnd){
 	char logFile[MAX_PATH + 1];
 	WCHAR logFileWide[MAX_PATH + 1];
 
+	if(debugWindowHWND != NULL)
+		return;
+
 	logLength = 0;
 	logPosition = 0;
 
 	logBufferUsedSize = 0;
 	logBuffer = (char*) malloc(sizeof(char) * (LOGBUFFER_SIZE + 1));
 	logBufferWide = (WCHAR*) malloc(sizeof(WCHAR) * (LOGBUFFER_SIZE + 1));
+	if(logBuffer == NULL || logBufferWide == NULL){
+		free(logBuffer);
+		free(logBufferWide);
+		logBuffer = NULL;
+		logBufferWide = NULL;
+		logError("Failed to allocate debug window log buffers");
+		return;
+	}
 
 	memset(logBuffer, 0, sizeof(char) * (LOGBUFFER_SIZE + 1));
 	memset(logBufferWide, 0, sizeof(WCHAR) * (LOGBUFFER_SIZE + 1));
-
-	if(debugWindowHWND != NULL)
-		return;
 
 	debugWindowHWND = CreateDialogParamW(
 			GetModuleHandle(NULL),
@@ -315,6 +331,10 @@ EXPORT(void) openDebugWindow(void* parentHwnd){
 			0);
 
 	if(debugWindowHWND == NULL){
+		free(logBuffer);
+		free(logBufferWide);
+		logBuffer = NULL;
+		logBufferWide = NULL;
 		logErrorFromGetLastError("Creating Window");
 		return;
 	}
