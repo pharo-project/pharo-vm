@@ -108,7 +108,7 @@ sqInt dir_Create(char *pathString, sqInt pathStringLength)
   /* Create a new directory with the given path. By default, this
      directory is created relative to the cwd. */
   char name[MAXPATHLEN+1];
-  if (pathStringLength >= MAXPATHLEN)
+  if (pathStringLength < 0 || pathStringLength >= MAXPATHLEN)
     return false;
   if (!sq2uxPath(pathString, pathStringLength, name, MAXPATHLEN, 1))
     return false;
@@ -126,7 +126,7 @@ sqInt dir_Delete(char *pathString, sqInt pathStringLength)
 {
   /* Delete the existing directory with the given path. */
   char name[MAXPATHLEN+1];
-  if (pathStringLength >= MAXPATHLEN)
+  if (pathStringLength < 0 || pathStringLength >= MAXPATHLEN)
     return false;
   if (!sq2uxPath(pathString, pathStringLength, name, MAXPATHLEN, 1))
     return false;
@@ -201,6 +201,10 @@ sqInt dir_Lookup(char *pathString, sqInt pathStringLength, sqInt index,
   *posixPermissions = 0;
   *isSymlink        = false;
 
+  if (pathStringLength < 0)
+    return BAD_PATH;
+  if (index <= 0)
+    return NO_MORE_ENTRIES;
   if (pathStringLength == 0)
     strcpy(unixPath, ".");
   else if (!sq2uxPath(pathString, pathStringLength, unixPath, MAXPATHLEN, 1))
@@ -320,13 +324,15 @@ sqInt dir_EntryLookup(char *pathString, sqInt pathStringLength, char* nameString
   *posixPermissions = 0;
   *isSymlink        = false;
 
+  if (pathStringLength < 0)
+    return BAD_PATH;
   if (pathStringLength == 0)
     strcpy(unixPath, ".");
   else if (!sq2uxPath(pathString, pathStringLength, unixPath, MAXPATHLEN, 1))
     return BAD_PATH;
 
   char terminatedName[MAXPATHLEN+1];
-  if(nameStringLength > MAXPATHLEN)
+  if(nameStringLength < 0 || nameStringLength > MAXPATHLEN)
     return BAD_PATH;
   strncpy(terminatedName, nameString, nameStringLength);
   terminatedName[nameStringLength]= '\0';
