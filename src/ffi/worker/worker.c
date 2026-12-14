@@ -1,3 +1,12 @@
+/*
+ * pthread_setname_np is a GNU extension on Linux. It must be requested before
+ * any system header is included, so this define has to stay at the very top of
+ * the file.
+ */
+#if defined(__linux__) && !defined(_GNU_SOURCE)
+# define _GNU_SOURCE
+#endif
+
 #include "pThreadedFFI.h"
 #include "worker.h"
 #include "gilWorker.h"
@@ -642,6 +651,8 @@ static void gil_dump_publish_trace(void) {
 
 
 void worker_set_name(Worker *worker, const char *name) {
+	pthread_t targetThread;
+
 	if (worker == NULL) {
 		return;
 	}
@@ -654,9 +665,20 @@ void worker_set_name(Worker *worker, const char *name) {
 	strncpy(worker->threadName, name, sizeof(worker->threadName) - 1);
 	worker->threadName[sizeof(worker->threadName) - 1] = '\0';
 
-	if (worker->hasSelfThread) {
-		worker_apply_thread_name(worker, worker->selfThread);
-	}
+	/*
+	 * Publish the name before reading hasSelfThread: the worker thread reads
+	 * threadName right after setting hasSelfThread, and either side must be
+	 * able to see the other's store.
+	 */
+	sqLowLevelMFence();
+
+	/*
+	 * Spawned workers expose the pthread created for them. Workers created
+	 * without a thread of their own (the VM main thread worker) capture the
+	 * creating thread, which is the one that runs them.
+	 */
+	targetThread = worker->hasSelfThread ? worker->selfThread : worker->threadId;
+	worker_apply_thread_name(worker, targetThread);
 }
 
 void worker_execute_active_gil_callout(void *gilContext, ffi_cif *cif, void *externalFunction, void *returnHolder, void *callParameters) {
@@ -723,10 +745,23 @@ static void worker_apply_thread_name(Worker *worker, pthread_t threadId) {
 	truncatedName[sizeof(truncatedName) - 1] = '\0';
 
 #if defined(__APPLE__)
+	/*
+	 * Darwin only names the calling thread, so a name is applied by the
+	 * worker itself when it starts (see worker_run).
+	 */
 	if (pthread_equal(threadId, pthread_self())) {
 		pthread_setname_np(truncatedName);
 	}
+#elif defined(__linux__) && defined(__GLIBC__)
+	/*
+	 * glibc can name any thread of the process, so the VM thread can name a
+	 * worker (and rename it later) without waiting for the worker to run.
+	 */
+	pthread_setname_np(threadId, truncatedName);
 #elif defined(__linux__)
+	/*
+	 * Non-glibc C libraries (musl) only expose per-thread naming.
+	 */
 	if (pthread_equal(threadId, pthread_self())) {
 		prctl(PR_SET_NAME, truncatedName, 0, 0, 0);
 	}
@@ -747,12 +782,14 @@ Worker *worker_newSpawning(int spawn) {
 	worker->threadName[0] = '\0';
 	worker->hasSelfThread = false;
 
-    /* Notice, that we do not initilize threadId and selfThread, since `int` and `void*` are not of type pthread_t,
-     * which leads to an error when compiling with clang
-     * worker->threadId = 0;
-     * worker->selfThread = NULL;
-     */
-    worker->taskQueue = threadsafe_queue_new(platform_semaphore_new(0));
+	/*
+	 * A worker created without spawning a thread runs on the thread that
+	 * creates it (the VM main thread), so that thread is its naming target.
+	 * Spawned workers get their thread id from pthread_create below.
+	 */
+	worker->threadId = pthread_self();
+
+	worker->taskQueue = threadsafe_queue_new(platform_semaphore_new(0));
     worker->runner.callbackEnterFunction = worker_enter_callback;
     worker->runner.callbackExitFunction = worker_callback_return;
     worker->runner.callbackPrepareInvocation = worker_callback_prepare;
@@ -973,6 +1010,11 @@ void *worker_run(void *aWorker) {
 
     worker->selfThread = pthread_self();
     worker->hasSelfThread = true;
+    /*
+     * Publish the thread identity before reading threadName, so a name stored
+     * by worker_set_name just before this point is visible here.
+     */
+    sqLowLevelMFence();
     worker_apply_thread_name(worker, worker->selfThread);
     worker->nestedRuns ++;
 

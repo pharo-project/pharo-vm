@@ -79,8 +79,19 @@ PrimitiveWithDepth(primitiveSetWorkerName, 2) {
     receiver = getReceiver();
     checkFailed();
 
-    worker = (Worker *)getHandler(receiver);
+    worker = worker_try_resolve_handle((void *)getHandler(receiver));
     checkFailed();
+
+    /*
+     * Not every runner handle is a Worker: the same-thread runner exposes a
+     * plain Runner struct. Naming it used to write past that object, so fail
+     * the primitive instead of casting blindly.
+     */
+    if(worker == NULL) {
+        free(nameBuffer);
+        primitiveFail();
+        return;
+    }
 
     worker_set_name(worker, nameBuffer);
     free(nameBuffer);
