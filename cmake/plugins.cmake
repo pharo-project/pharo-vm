@@ -72,7 +72,7 @@ if(FEATURE_PLUGIN_SSL)
         target_link_libraries(SqueakSSL PRIVATE OpenSSL::SSL OpenSSL::Crypto)
         # The VM builds on an ubuntu with openssl 1.0, thus the ssl plugin links to it.
         # Ship ssl 1.0 with the VM, so the ssl plugin loads
-        if(BUILD_BUNDLE)
+        if(BUILD_BUNDLE AND NOT (${CMAKE_SYSTEM_PROCESSOR} MATCHES "armv7l" OR (${CMAKE_SYSTEM_PROCESSOR} MATCHES "aarch64")))
             add_third_party_dependency("openssl-1.0.2q")
         endif()
     endif()
