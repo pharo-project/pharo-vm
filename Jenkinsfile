@@ -344,6 +344,68 @@ def runTests(platform, configuration, packages, withWorker, additionalParameters
 	}
 }
 
+def runThirdPartyValidation(platform, configuration, pharoVersion){
+	cleanWs()
+
+	def stageName = "ThirdPartyValidation-${platform}-${pharoVersion}"
+	def dirName = "runThirdPartyValidation-${pharoVersion}"
+
+	stage(stageName){
+		unstash name: "scripts"
+		unstash name: "packages-${platform}-${configuration}"
+		shell "mkdir ${dirName}"
+		dir(dirName){
+			try{
+				shell "wget -O - get.pharo.org/64/${pharoVersion} | bash "
+				shell "echo ${pharoVersion} > pharo.version"
+          
+				if(isWindows()){
+					runInCygwin "cd ${dirName} && unzip ../build/build/packages/PharoVM-*-${platform}-bin.zip -d ."
+					runInCygwin "PHARO_CI_TESTING_ENVIRONMENT=true cd ${dirName} && ./PharoConsole.exe  --logLevel=4 Pharo.image metacello install 'github://tesonep/pharo-vm-thirdParty-validator:main' ThirdPartyValidator"
+                    runInCygwin "PHARO_CI_TESTING_ENVIRONMENT=true cd ${dirName} && ./PharoConsole.exe --logLevel=4 Pharo.image test --junit-xml-output --stage-name ${stageName} 'ThirdParty-Validator'"
+
+				} else {
+					shell "unzip ../build/build/packages/PharoVM-*-${platform}-bin.zip -d ."
+
+					if(platform == 'Darwin-x86_64' || platform == 'Darwin-arm64'){
+						shell "PHARO_CI_TESTING_ENVIRONMENT=true ./Pharo.app/Contents/MacOS/Pharo --logLevel=4 Pharo.image metacello install 'github://tesonep/pharo-vm-thirdParty-validator:main' ThirdPartyValidator"
+						shell "PHARO_CI_TESTING_ENVIRONMENT=true ./Pharo.app/Contents/MacOS/Pharo --logLevel=4 Pharo.image test --junit-xml-output --stage-name ${stageName} 'ThirdParty-Validator'"
+					}
+
+					if(platform == 'Linux-x86_64' || platform == 'Linux-aarch64' || platform == 'Linux-armv7l'){
+						shell "PHARO_CI_TESTING_ENVIRONMENT=true ./pharo --logLevel=4 Pharo.image metacello install 'github://tesonep/pharo-vm-thirdParty-validator:main' ThirdPartyValidator"
+						shell "PHARO_CI_TESTING_ENVIRONMENT=true ./pharo --logLevel=4 Pharo.image --logLevel=4 Pharo.image test --junit-xml-output --stage-name ${stageName} 'ThirdParty-Validator'" 
+					}
+				}
+
+				// If the tests fail, continue and just mark this as a failure
+				try {
+                  junit allowEmptyResults: true, testResults: "*.xml"
+                } catch (ex) {
+                  if (currentBuild.result == 'UNSTABLE'){
+                    currentBuild.result = 'FAILURE'
+                  }
+                  archiveArtifacts artifacts: '*.xml', excludes: '_CPack_Packages'
+                }
+			} finally{
+				if(fileExists('PharoDebug.log')){
+					shell "mv PharoDebug.log PharoDebug-${stageName}.log"
+					 archiveArtifacts allowEmptyArchive: true, artifacts: "PharoDebug-${stageName}.log", fingerprint: true
+				}
+				if(fileExists('crash.dmp')){
+					shell "mv crash.dmp crash-${stageName}.dmp"
+					archiveArtifacts allowEmptyArchive: true, artifacts: "crash-${stageName}.dmp", fingerprint: true
+				}
+				if(fileExists('progress.log')){
+					shell "mv progress.log progress-${stageName}.log"
+					shell "cat progress-${stageName}.log"
+					archiveArtifacts allowEmptyArchive: true, artifacts: "progress-${stageName}.log", fingerprint: true
+				}
+			}
+		}
+	}
+}
+
 def upload(platform, configuration, archiveName, isStableRelease = false) {
 
 	cleanWs()
@@ -552,6 +614,8 @@ try{
 			node(nodeName){
 				timeout(40){
 					runBuild(platform, "CoInterpreter")
+					parallel firstBranch: {runThirdPartyValidation(platform, "CoInterpreter", "140")},
+								secondBranch: {runThirdPartyValidation(platform, "CoInterpreter", "150")}
 				}
 				// If we are not in the main branch we want to run the tests as fast as possible
 				if(!isMainBranch()){

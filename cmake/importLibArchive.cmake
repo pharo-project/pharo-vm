@@ -9,10 +9,7 @@ function(find_system_LibArchive)
 endfunction()
 
 function(download_LibArchive)
-  message(STATUS "Downloading LibArchive binary")
-  if(OSX)   
-    add_third_party_dependency("libarchive-3.8.9")
-  endif()
+  add_third_party_dependency("libarchive-3.8.11-20261215")
 endfunction()
 
 if (BUILD_BUNDLE)
