@@ -322,12 +322,12 @@ def runThirdPartyValidation(platform, configuration, pharoVersion){
 					shell "unzip ../build/build/packages/PharoVM-*-${platform}-bin.zip -d ."
 
 					if(platform == 'Darwin-x86_64' || platform == 'Darwin-arm64'){
-						shell "PHARO_CI_TESTING_ENVIRONMENT=true ./Pharo.app/Contents/MacOS/Pharo --logLevel=4 Pharo.image Pharo.image metacello install 'github://tesonep/pharo-vm-thirdParty-validator:main' ThirdPartyValidator"
+						shell "PHARO_CI_TESTING_ENVIRONMENT=true ./Pharo.app/Contents/MacOS/Pharo --logLevel=4 Pharo.image metacello install 'github://tesonep/pharo-vm-thirdParty-validator:main' ThirdPartyValidator"
 						shell "PHARO_CI_TESTING_ENVIRONMENT=true ./Pharo.app/Contents/MacOS/Pharo --logLevel=4 Pharo.image test --junit-xml-output --stage-name ${stageName} 'ThirdParty-Validator'"
 					}
 
 					if(platform == 'Linux-x86_64' || platform == 'Linux-aarch64' || platform == 'Linux-armv7l'){
-						shell "PHARO_CI_TESTING_ENVIRONMENT=true ./pharo --logLevel=4 Pharo.image Pharo.image metacello install 'github://tesonep/pharo-vm-thirdParty-validator:main' ThirdPartyValidator"
+						shell "PHARO_CI_TESTING_ENVIRONMENT=true ./pharo --logLevel=4 Pharo.image metacello install 'github://tesonep/pharo-vm-thirdParty-validator:main' ThirdPartyValidator"
 						shell "PHARO_CI_TESTING_ENVIRONMENT=true ./pharo --logLevel=4 Pharo.image --logLevel=4 Pharo.image test --junit-xml-output --stage-name ${stageName} 'ThirdParty-Validator'" 
 					}
 				}
@@ -556,8 +556,8 @@ try{
 			node(nodeName){
 				timeout(40){
 					runBuild(platform, "CoInterpreter")
-					runThirdPartyValidation(platform, "CoInterpreter", "140")
-					runThirdPartyValidation(platform, "CoInterpreter", "150")
+					paralell firstBranch: {runThirdPartyValidation(platform, "CoInterpreter", "140")},
+								secondBranch: {runThirdPartyValidation(platform, "CoInterpreter", "150")}
 				}
 				// If we are not in the main branch we want to run the tests as fast as possible
 				if(!isMainBranch()){
