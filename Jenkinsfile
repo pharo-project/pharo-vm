@@ -299,7 +299,7 @@ def runTests(platform, configuration, packages, withWorker, additionalParameters
 	}
 }
 
-def runThirdPartyValidation(platform, pharoVersion){
+def runThirdPartyValidation(platform, configuration, pharoVersion){
 	cleanWs()
 
 	def stageName = "ThirdPartyValidation-${platform}-${pharoVersion}"
@@ -316,7 +316,7 @@ def runThirdPartyValidation(platform, pharoVersion){
 				if(isWindows()){
 					runInCygwin "cd runThirdPartyValidation && unzip ../build/build/packages/PharoVM-*-${platform}-bin.zip -d ."
 					runInCygwin "PHARO_CI_TESTING_ENVIRONMENT=true cd runThirdPartyValidation && ./PharoConsole.exe  --logLevel=4 Pharo.image metacello install 'github://tesonep/pharo-vm-thirdParty-validator:main' ThirdPartyValidator"
-                    runInCygwin "PHARO_CI_TESTING_ENVIRONMENT=true cd runTests && ./PharoConsole.exe --logLevel=4 Pharo.image test --junit-xml-output --stage-name ${stageName} 'ThirdParty-Validator'"
+                    runInCygwin "PHARO_CI_TESTING_ENVIRONMENT=true cd runThirdPartyValidation && ./PharoConsole.exe --logLevel=4 Pharo.image test --junit-xml-output --stage-name ${stageName} 'ThirdParty-Validator'"
 
 				} else {
 					shell "unzip ../build/build/packages/PharoVM-*-${platform}-bin.zip -d ."
@@ -556,8 +556,8 @@ try{
 			node(nodeName){
 				timeout(40){
 					runBuild(platform, "CoInterpreter")
-					runThirdPartyValidation(platform, "140")
-					runThirdPartyValidation(platform, "150")
+					runThirdPartyValidation(platform, "CoInterpreter", "140")
+					runThirdPartyValidation(platform, "CoInterpreter", "150")
 				}
 				// If we are not in the main branch we want to run the tests as fast as possible
 				if(!isMainBranch()){
