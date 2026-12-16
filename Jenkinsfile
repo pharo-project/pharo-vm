@@ -556,7 +556,7 @@ try{
 			node(nodeName){
 				timeout(40){
 					runBuild(platform, "CoInterpreter")
-					paralell firstBranch: {runThirdPartyValidation(platform, "CoInterpreter", "140")},
+					parallel firstBranch: {runThirdPartyValidation(platform, "CoInterpreter", "140")},
 								secondBranch: {runThirdPartyValidation(platform, "CoInterpreter", "150")}
 				}
 				// If we are not in the main branch we want to run the tests as fast as possible
