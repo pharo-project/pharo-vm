@@ -303,20 +303,21 @@ def runThirdPartyValidation(platform, configuration, pharoVersion){
 	cleanWs()
 
 	def stageName = "ThirdPartyValidation-${platform}-${pharoVersion}"
+	def dirName = "runThirdPartyValidation-${pharoVersion}"
 
 	stage(stageName){
 		unstash name: "scripts"
 		unstash name: "packages-${platform}-${configuration}"
-		shell "mkdir runThirdPartyValidation"
-		dir("runThirdPartyValidation"){
+		shell "mkdir ${dirName}"
+		dir(dirName){
 			try{
 				shell "wget -O - get.pharo.org/64/${pharoVersion} | bash "
 				shell "echo ${pharoVersion} > pharo.version"
           
 				if(isWindows()){
-					runInCygwin "cd runThirdPartyValidation && unzip ../build/build/packages/PharoVM-*-${platform}-bin.zip -d ."
-					runInCygwin "PHARO_CI_TESTING_ENVIRONMENT=true cd runThirdPartyValidation && ./PharoConsole.exe  --logLevel=4 Pharo.image metacello install 'github://tesonep/pharo-vm-thirdParty-validator:main' ThirdPartyValidator"
-                    runInCygwin "PHARO_CI_TESTING_ENVIRONMENT=true cd runThirdPartyValidation && ./PharoConsole.exe --logLevel=4 Pharo.image test --junit-xml-output --stage-name ${stageName} 'ThirdParty-Validator'"
+					runInCygwin "cd ${dirName} && unzip ../build/build/packages/PharoVM-*-${platform}-bin.zip -d ."
+					runInCygwin "PHARO_CI_TESTING_ENVIRONMENT=true cd ${dirName} && ./PharoConsole.exe  --logLevel=4 Pharo.image metacello install 'github://tesonep/pharo-vm-thirdParty-validator:main' ThirdPartyValidator"
+                    runInCygwin "PHARO_CI_TESTING_ENVIRONMENT=true cd ${dirName} && ./PharoConsole.exe --logLevel=4 Pharo.image test --junit-xml-output --stage-name ${stageName} 'ThirdParty-Validator'"
 
 				} else {
 					shell "unzip ../build/build/packages/PharoVM-*-${platform}-bin.zip -d ."
