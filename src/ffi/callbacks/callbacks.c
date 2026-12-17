@@ -3,11 +3,32 @@
 
 TSQueue* callbackQueue = NULL;
 
+/*
+ * A callback can come from any thread (a worker runner, or a library that
+ * calls back from a thread of its own), and the VM thread pops the callback
+ * stack of a runner in primitiveCallbackReturn.  The lock makes the push and
+ * the put in the queue of pending callbacks one step, so the order of the
+ * stack is the order in which the image gets the invocations, and it makes
+ * the test and the pop of primitiveCallbackReturn one step.
+ * No thread waits for a callback while it has the lock.
+ */
+static Semaphore *callbackStackLock = NULL;
+
+void callbackStackLockAcquire(void){
+	callbackStackLock->wait(callbackStackLock);
+}
+
+void callbackStackLockRelease(void){
+	callbackStackLock->signal(callbackStackLock);
+}
+
 void queue_add_pending_callback(CallbackInvocation *callback) {
 	threadsafe_queue_put(callbackQueue, callback);
 }
 
 void initilizeCallbacks(int pharo_semaphore_index){
+    if(callbackStackLock == NULL)
+        callbackStackLock = platform_semaphore_new(1);
     callbackQueue = threadsafe_queue_new(pharo_semaphore_new(pharo_semaphore_index));
 }
 
@@ -21,12 +42,14 @@ static void callbackFrontend(ffi_cif *cif, void *ret, void* args[], void* cbPtr)
     
     // Push callback invocation into a callback stack
     // This callback stack is used to validate that callbacks return in order
+    callbackStackLockAcquire();
     invocation.previous = callback->runner->callbackStack;
     callback->runner->callbackStack = &invocation;
     
     callback->runner->callbackPrepareInvocation(callback->runner, &invocation);
 
     queue_add_pending_callback(&invocation);
+    callbackStackLockRelease();
 	
 	// Manage callouts while waiting this callback to return
 	callback->runner->callbackEnterFunction(callback->runner, &invocation);
