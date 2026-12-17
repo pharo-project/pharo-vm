@@ -209,16 +209,21 @@ PrimitiveWithDepth(primitiveCallbackReturn, 2) {
 
     // If the returning callback is not the last callback that entered, we cannot return
     // Otherwise this would produce a stack corruption (returning to an older callback erasing/overriding the stack of newer ones)
+    // The test and the pop are one step: a callback from another thread can push at any time (callbackFrontend)
+    callbackStackLockAcquire();
     if (callbackInvocation != runner->callbackStack){
+        callbackStackLockRelease();
     	primitiveEndReturn(falseObject());
         return;
     }
 
+    // If the callback was the last one, we need to pop it from the callback stack
+    runner->callbackStack = callbackInvocation->previous;
+    callbackStackLockRelease();
+
     //We have to do this here. Because the callbackExitFunction may not return
     //If we are in the samethread runner it does not return, as it uses a sig_longjmp to return to the caller of the callback!
     primitiveEndReturn(trueObject());
-    
-    // If the callback was the last one, we need to pop it from the callback stack
-    runner->callbackStack = runner->callbackStack->previous;
+
     runner->callbackExitFunction(runner, callbackInvocation);
 }

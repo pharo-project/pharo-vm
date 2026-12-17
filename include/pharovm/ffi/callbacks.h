@@ -49,4 +49,8 @@ CallbackInvocation *queue_next_pending_callback();
 
 void initilizeCallbacks(int pharo_semaphore_index);
 
+// The lock of the callback stacks of the runners (callbacks.c)
+void callbackStackLockAcquire(void);
+void callbackStackLockRelease(void);
+
 #endif
