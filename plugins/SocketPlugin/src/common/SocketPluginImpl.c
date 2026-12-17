@@ -1574,13 +1574,27 @@ sqInt sqSocketSetOptionsoptionNameStartoptionNameSizeoptionValueStartoptionValue
 
 	  memset((void *)buf, 0, sizeof(buf));
 	  memcpy((void *)buf, optionValue, optionValueSize);
-	  if (optionValueSize <= sizeof(int)
-	   && (strtol(buf, &endptr, 0),
+	  /* A value that reads as an integer is an int of each length.  With a
+	     limit of sizeof(int) characters here, '65536' for SO_RCVBUF went to
+	     setsockopt as 5 characters, and the system read the first 4 of them
+	     as the int (a buffer of 8 MB on macOS). */
+	  if ((strtol(buf, &endptr, 0),
 	       endptr - buf == optionValueSize)) /* are all option chars digits? */
 	    {
 	      val= strtol(buf, &endptr, 0);
 		  memcpy((void *)buf, (void *)&val, sizeof(val));
 		  optionValueSize= sizeof(val);
+		  /* SO_LINGER takes a struct linger.  The value is the linger
+		     time in seconds, and 0 sets the option off. */
+		  if (opt->optlevel == SOL_SOCKET && opt->optname == SO_LINGER)
+		    {
+		      struct linger lin;
+		      memset(&lin, 0, sizeof(lin));
+		      lin.l_onoff= val > 0;
+		      lin.l_linger= val;
+		      memcpy((void *)buf, (void *)&lin, sizeof(lin));
+		      optionValueSize= sizeof(lin);
+		    }
 	    }
 	  if ((setsockopt(PSP(s)->s, opt->optlevel, opt->optname,
 			  (const void *)buf, optionValueSize)) < 0)
@@ -1621,6 +1635,19 @@ sqInt sqSocketGetOptionsoptionNameStartoptionNameSizereturnedValue(SocketPtr s, 
 	  if (opt != 0) {
 		  int optval;	/* NOT sqInt */
 		  socklen_t optlen= sizeof(optval);
+
+		  if (opt->optlevel == SOL_SOCKET && opt->optname == SO_LINGER) {
+			  /* The answer is the linger time, or 0 when the option is off. */
+			  struct linger lin;
+			  socklen_t linlen= sizeof(lin);
+
+			  if (getsockopt(PSP(s)->s, SOL_SOCKET, SO_LINGER, (void *)&lin, &linlen) < 0) {
+				  success(false);
+				  return getLastSocketError();
+			  }
+			  *result = lin.l_onoff ? lin.l_linger : 0;
+			  return 0;
+		  }
 
 		  if (((getsockopt(PSP(s)->s, opt->optlevel, opt->optname, (void *)&optval, &optlen)) < 0) || optlen != sizeof(optval)){
 			  success(false);
