@@ -4,6 +4,7 @@
  */
 #include <errno.h>
 #include <sys/types.h>
+#include <time.h>
 #include <unistd.h>
 #include <assert.h>
 
@@ -182,20 +183,24 @@ sqInt	status;
  */
 sqLong faConvertUnixToLongSqueakTime(time_t unixTime)
 {
-sqLong	squeakTime;
+	sqLong squeakTime = unixTime;
+	time_t now = time(NULL);
+	struct tm localNow;
 
-	squeakTime = unixTime;
+	tzset();
+	if (localtime_r(&now, &localNow) != NULL) {
 #if defined(HAVE_TM_GMTOFF)
-	squeakTime = squeakTime + localtime(&unixTime)->tm_gmtoff;
+		squeakTime += localNow.tm_gmtoff;
 #elif defined(HAVE_TIMEZONE)
-	squeakTime = squeakTime + (daylight*60*60) - timezone;
+		extern long timezone;
+		squeakTime += ((localNow.tm_isdst > 0) ? 3600 : 0) - timezone;
 #else
-	#error: cannot determine timezone correction
+		#error: cannot determine timezone correction
 #endif
+	}
 	/* Squeak epoch is Jan 1, 1901.  Unix epoch is Jan 1, 1970: 17 leap years
 	 * and 52 non-leap years later than Squeak. */
-	squeakTime = squeakTime + 
-		(52*365UL + 17*366UL) * 24*60*60UL;
+	squeakTime += (52*365UL + 17*366UL) * 24*60*60UL;
 	return squeakTime;
 }
 
