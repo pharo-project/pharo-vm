@@ -187,10 +187,12 @@ sqLong faConvertUnixToLongSqueakTime(time_t unixTime)
 	time_t now = time(NULL);
 	struct tm localNow;
 
+	tzset();
 	if (localtime_r(&now, &localNow) != NULL) {
 #if defined(HAVE_TM_GMTOFF)
 		squeakTime += localNow.tm_gmtoff;
 #elif defined(HAVE_TIMEZONE)
+		extern long timezone;
 		squeakTime += ((localNow.tm_isdst > 0) ? 3600 : 0) - timezone;
 #else
 		#error: cannot determine timezone correction
