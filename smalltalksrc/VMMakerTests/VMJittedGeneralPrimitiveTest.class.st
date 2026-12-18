@@ -585,6 +585,29 @@ VMJittedGeneralPrimitiveTest >> testPrimitiveAddReturnsASmallIntegerWhenNegative
 	self assert: self machineSimulator receiverRegisterValue equals: (memory integerObjectOf: -265).
 ]
 
+{ #category : 'tests - primitiveAsCharacter' }
+VMJittedGeneralPrimitiveTest >> testPrimitiveAsCharacterDoesNotCompileIfReceiverTagIsNotSmallInteger [
+
+	| result |
+	cogit methodOrBlockNumArgs: 0.
+	cogit receiverTags: 0.
+
+	self compile: [ result := cogit objectRepresentation genPrimitiveAsCharacter ].
+	self assert: result equals: UnimplementedPrimitive
+]
+
+{ #category : 'tests - primitiveAsCharacter' }
+VMJittedGeneralPrimitiveTest >> testPrimitiveAsCharacterIsCompleteWhenReceiverTagIsSmallInteger [
+
+	| result |
+	self setUpCogMethodEntry.
+	cogit methodOrBlockNumArgs: 0.
+	cogit receiverTags: memory smallIntegerTag.
+
+	self compile: [ result := cogit objectRepresentation genPrimitiveAsCharacter ].
+	self assert: result equals: CompletePrimitive
+]
+
 { #category : 'tests - primitiveAsFloat' }
 VMJittedGeneralPrimitiveTest >> testPrimitiveAsFloatDoesNotCompileIfReceiverTagIsNotSmallInteger [
 	
