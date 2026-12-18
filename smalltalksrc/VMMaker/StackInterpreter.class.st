@@ -16153,10 +16153,9 @@ StackInterpreter >> writeImageFileIO [
 
 	| imageName |
 	
-	<var:#imageName declareC:'extern char imageName[]'>
+	<var:#imageName declareC:'char *imageName'>
 	
-	"The image name is defined as a extern char[] variable"
-	self simulationOnly: [ imageName := self imageName ].
+	imageName := self cCode: [ self getImageName ] inSmalltalk: [ self imageName ].
 	imageReaderWriter writeImageFile: imageName fromHeader: self newHeader
 
 ]

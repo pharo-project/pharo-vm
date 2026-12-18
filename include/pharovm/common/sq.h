@@ -248,7 +248,6 @@ void ioTransferTimeslice(void);
 #endif /* COGMTVM */
 
 /* Image file and VM path names. */
-extern char _imageName[];
 char *getImageName(void);
 sqInt imageNameGetLength(sqInt sqImageNameIndex, sqInt length);
 sqInt imageNamePutLength(sqInt sqImageNameIndex, sqInt length);
