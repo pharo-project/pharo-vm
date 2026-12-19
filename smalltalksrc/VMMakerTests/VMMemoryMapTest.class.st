@@ -339,6 +339,19 @@ VMMemoryMapTest >> testOldSpaceAllocatedAtVA39FallbackAddressIsClassifiedCorrect
 ]
 
 { #category : 'tests' }
+VMMemoryMapTest >> testSegmentAllocationRefusesMinAddressAtOrAbovePermSpace [
+
+	"minAddress at or above permSpaceBase must be rejected without unsigned wraparound."
+
+	| address |
+	memoryMap
+		allocateSegmentOfSize: 1024 * 1024
+		minAddress: memoryMap fixedPermSpaceStart
+		resultsIn: [ :segmentAddress :size | address := segmentAddress ].
+	self assert: address isNil
+]
+
+{ #category : 'tests' }
 VMMemoryMapTest >> testSegmentAllocationRefusesToGrowIntoPermSpace [
 
 	"oldSpace segments must stay below permSpace. The request is refused
@@ -348,6 +361,27 @@ VMMemoryMapTest >> testSegmentAllocationRefusesToGrowIntoPermSpace [
 	memoryMap
 		allocateSegmentOfSize: 1024 * 1024
 		minAddress: memoryMap fixedPermSpaceStart - 4096
+		resultsIn: [ :segmentAddress :size | address := segmentAddress ].
+	self assert: address isNil
+]
+
+{ #category : 'tests - allocation' }
+VMMemoryMapTest >> testSegmentAllocationRejectsSegmentCrossingPermSpaceAfterAllocation [
+
+	"Even when minAddress + size <= permSpaceBase, if the platform allocator
+	 shifts the mapping upward into permSpace, allocateSegmentOfSize: must
+	 reject the result."
+
+	| segSize minAddr address |
+	self prepareAllocation.
+	memoryMap allocateHeap.
+	segSize := 1024 * 1024.
+	minAddr := memoryMap fixedPermSpaceStart - segSize.
+	self occupy: minAddr size: segSize.
+
+	memoryMap
+		allocateSegmentOfSize: segSize
+		minAddress: minAddr
 		resultsIn: [ :segmentAddress :size | address := segmentAddress ].
 	self assert: address isNil
 ]
