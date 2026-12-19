@@ -81,7 +81,9 @@ def buildGTKBundle(){
 			def gtkBundleName = "PharoVM-8.1.0-GTK-${shortGitHash}-win64-bin.zip"
 
 			dir("build"){
-				shell "wget http://files.pharo.org/vm/pharo-spur64/win/third-party/Gtk3.zip"
+				retry(3) {
+					shell "rm -f Gtk3.zip && wget http://files.pharo.org/vm/pharo-spur64/win/third-party/Gtk3.zip"
+				}
 				shell "unzip Gtk3.zip -d ./bundleGTK"
 				shell "unzip -n build/packages/PharoVM-*-Windows-x86_64-bin.zip -d ./bundleGTK"
 
@@ -270,9 +272,13 @@ def checkCorrectTonelFiles(){
 		dir('tonelValidation'){
 			timeout(20){
 
-				shell "wget https://files.pharo.org/get-files/140/pharo-vm-\$(uname -s)-\$(uname -m)-latest.zip"
+				retry(3) {
+					shell "rm -f pharo-vm-\$(uname -s)-\$(uname -m)-latest.zip && wget https://files.pharo.org/get-files/140/pharo-vm-\$(uname -s)-\$(uname -m)-latest.zip"
+				}
 				shell "unzip pharo-vm-\$(uname -s)-\$(uname -m)-latest.zip"
-				shell "wget https://files.pharo.org/get-files/140/pharoImage-\$(uname -m).zip"
+				retry(3) {
+					shell "rm -f pharoImage-\$(uname -m).zip && wget https://files.pharo.org/get-files/140/pharoImage-\$(uname -m).zip"
+				}
 				shell "unzip pharoImage-\$(uname -m).zip"
 				def imageName = sh(script: "ls Pharo*.image", returnStdout: true).trim()
 
@@ -307,9 +313,13 @@ def runUnitTests(platform){
 		dir("runTests"){
 			shell "VERBOSE=1 make vmmaker"
 			dir("build/vmmaker"){
-				shell "wget https://files.pharo.org/vm/pharo-spur64/Darwin-x86_64/third-party/libllvm-full.zip"
+				retry(3) {
+					shell "rm -f libllvm-full.zip && wget https://files.pharo.org/vm/pharo-spur64/Darwin-x86_64/third-party/libllvm-full.zip"
+				}
 				shell "unzip libllvm-full.zip -d ./vm/Contents/MacOS/Plugins"
-				shell "wget https://files.pharo.org/vm/pharo-spur64/Darwin-x86_64/third-party/libunicorn.2.zip"
+				retry(3) {
+					shell "rm -f libunicorn.2.zip && wget https://files.pharo.org/vm/pharo-spur64/Darwin-x86_64/third-party/libunicorn.2.zip"
+				}
 				shell "unzip libunicorn.2.zip  -d ./vm/Contents/MacOS/Plugins"
 
 				timeout(20){
@@ -347,7 +357,9 @@ def runTests(platform, configuration, packages, withWorker, additionalParameters
 		shell "mkdir runTests"
 		dir("runTests"){
 			try{
-				shell "wget -O - get.pharo.org/64/140 | bash "
+				retry(3) {
+					shell "wget -O - get.pharo.org/64/140 | bash "
+				}
 				shell "echo 140 > pharo.version"
           
 				if(isWindows()){
@@ -572,6 +584,25 @@ def isPullRequest() {
   return env.CHANGE_ID != null
 }
 
+def withAgentRetry(int maxAttempts, Closure body) {
+	for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+		try {
+			return body()
+		} catch (e) {
+			def err = "${e} ${e.getCause()}"
+			def isAgentDisconnect = err.contains('EOFException') ||
+				err.contains('ChannelClosedException') ||
+				err.contains('RequestAbortedException') ||
+				err.contains('AgentOfflineException') ||
+				err.contains('ClosedChannelException')
+			if (!isAgentDisconnect || attempt >= maxAttempts) {
+				throw e
+			}
+			echo "Transient agent disconnect (${err}); retrying (attempt ${attempt + 1}/${maxAttempts})..."
+		}
+	}
+}
+
 def uploadPackages(platformNames){
 	node('unix'){
 		stage('Upload'){
@@ -684,14 +715,18 @@ try{
 	def testsOnMainBranch = [:]
 
 	sanityChecks['UnitTests'] = {
-		node('Darwin-x86_64'){
-			runUnitTests('Darwin-x86_64')
+		withAgentRetry(2) {
+			node('Darwin-x86_64'){
+				runUnitTests('Darwin-x86_64')
+			}
 		}
 	}
 
 	sanityChecks['CheckTonelFiles'] = {
-		node('Darwin-arm64'){
-			checkCorrectTonelFiles()
+		withAgentRetry(2) {
+			node('Darwin-arm64'){
+				checkCorrectTonelFiles()
+			}
 		}
 	}
 
@@ -704,19 +739,27 @@ try{
 		builders[platform] = {
 			def nodeName = platform
 				
-			node(nodeName){
-				doBuildPerPlatform(platform)
+			withAgentRetry(2) {
+				node(nodeName){
+					doBuildPerPlatform(platform)
+				}
 			}
 		}
 		
 		if(isMainBranch()){
 			testsOnMainBranch[platform] = {
-				node(platform){
-					timeout(45){
-						runTests(platform, "CoInterpreter", ".*", false)
+				withAgentRetry(2) {
+					node(platform){
+						timeout(45){
+							runTests(platform, "CoInterpreter", ".*", false)
+						}
 					}
-					timeout(45){
-						runTests(platform, "CoInterpreter", ".*", true)
+				}
+				withAgentRetry(2) {
+					node(platform){
+						timeout(45){
+							runTests(platform, "CoInterpreter", ".*", true)
+						}
 					}
 				}
 			}
