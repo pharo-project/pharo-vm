@@ -90,15 +90,19 @@ EXPORT(void) logMessage(int level, const char* fileName, const char* functionNam
 
 	time_t now = time(NULL);
 
-#if defined(_WIN32)
 	struct tm ltime_struct;
-	localtime_s(&ltime_struct, &now);
-	struct tm* ltime = &ltime_struct;
+	struct tm* ltime = NULL;
+#if defined(_WIN32)
+	if (localtime_s(&ltime_struct, &now) == 0) {
+		ltime = &ltime_struct;
+	}
 #else
-	struct tm* ltime = localtime(&now);
+	ltime = localtime_r(&now, &ltime_struct);
 #endif
 
-	strftime(timestamp, 20, "%Y-%m-%d %H:%M:%S", ltime);
+	if (ltime == NULL || strftime(timestamp, sizeof(timestamp), "%Y-%m-%d %H:%M:%S", ltime) == 0) {
+		snprintf(timestamp, sizeof(timestamp), "0000-00-00 00:00:00");
+	}
 
 	//Printing the header.
 	// Ex: [DEBUG] 2017-11-14 21:57:53,661 functionName (filename:line) - This is a debug log message.
