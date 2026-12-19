@@ -117,17 +117,19 @@ VMSpurPlanningCompactorTest >> testFullGCWithOversizedObjectSlidesAndPreservesSl
 { #category : 'tests' }
 VMSpurPlanningCompactorTest >> testFullGCWithPinnedObjectPreservesPinnedAddressAndUpdatesPointer [
 
-	| pinnedObj pinnedAddress pinnedHash movableObj movableHash |
+	| pinnedObj pinnedAddress pinnedHash movableObj oldMovableAddress movableHash |
 	memory fullGC.
 
 	self newOldSpaceObjectWithSlots: 10.
 	pinnedObj := self newOldSpaceObjectWithSlots: 1.
-	memory pinObject: pinnedObj.
+	pinnedObj := memory pinObject: pinnedObj.
+	self deny: pinnedObj equals: 0.
 	pinnedAddress := pinnedObj.
 	pinnedHash := memory hashBitsOf: pinnedObj.
 
 	self newOldSpaceObjectWithSlots: 10.
 	movableObj := self newOldSpaceObjectWithSlots: 1.
+	oldMovableAddress := movableObj.
 	memory storePointer: 0 ofObject: movableObj withValue: (memory integerObjectOf: 55).
 	movableHash := memory hashBitsOf: movableObj.
 
@@ -139,6 +141,7 @@ VMSpurPlanningCompactorTest >> testFullGCWithPinnedObjectPreservesPinnedAddressA
 	pinnedObj := self keptObjectInVMVariable1.
 	movableObj := memory fetchPointer: 0 ofObject: pinnedObj.
 	self assert: pinnedObj equals: pinnedAddress.
+	self assert: movableObj < oldMovableAddress.
 	self assert: (memory isPinned: pinnedObj).
 	self assert: (memory hashBitsOf: pinnedObj) equals: pinnedHash.
 	self assert: (memory hashBitsOf: movableObj) equals: movableHash.
