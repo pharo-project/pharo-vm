@@ -160,7 +160,7 @@ def runBuild(platformName, configuration, headless = true, someAdditionalParamet
 	}
 }
 
-def runBuildFromSources(platformName, configuration, headless = true, deleteDirs = true, disableDeferredWipeout = true){
+def runBuildFromSources(platformName, configuration, headless = true, deleteDirs = true, disableDeferredWipeout = false){
    cleanWs(deleteDirs: deleteDirs, disableDeferredWipeout: disableDeferredWipeout)
 	
 	def platform = headless ? platformName : "${platformName}-stockReplacement"
@@ -280,7 +280,7 @@ def runUnitTests(platform){
 	}
 }
 
-def runTests(platform, configuration, packages, withWorker, additionalParameters = "", deleteDirs = true, disableDeferredWipeout = true){
+def runTests(platform, configuration, packages, withWorker, additionalParameters = "", deleteDirs = true, disableDeferredWipeout = false){
   cleanWs(deleteDirs: deleteDirs, disableDeferredWipeout: disableDeferredWipeout)
 
   def stageName = withWorker ? "Tests-${platform}-${configuration}-worker" : "Tests-${platform}-${configuration}"
@@ -570,7 +570,7 @@ def runTestsUsingDocker(platform, imageName, configuration, packages, withWorker
 	
 	runInsideDocker(platform, imageName){
 		timeout(45){
-			runTests(platform, configuration, packages, withWorker, "--no-default-preferences", false, false)
+			runTests(platform, configuration, packages, withWorker, "--no-default-preferences", false, true)
 		}
 	}
 }
@@ -579,7 +579,7 @@ def buildUsingDocker(platform, imageName, configuration, headless=true){
 
 	runInsideDocker(platform, imageName){
 		timeout(45){
-			runBuildFromSources(platform, configuration, headless, false, false)
+			runBuildFromSources(platform, configuration, headless, false, true)
 		}
 	}
 }
@@ -621,8 +621,8 @@ try{
 			node(nodeName){
 				timeout(40){
 					runBuild(platform, "CoInterpreter")
-					parallel firstBranch: {runThirdPartyValidation(platform, "CoInterpreter", "140")},
-								secondBranch: {runThirdPartyValidation(platform, "CoInterpreter", "150")}
+					parallel pharo140: {runThirdPartyValidation(platform, "CoInterpreter", "140")},
+								pharo150: {runThirdPartyValidation(platform, "CoInterpreter", "150")}
 				}
 				// If we are not in the main branch we want to run the tests as fast as possible
 				if(!isMainBranch()){
