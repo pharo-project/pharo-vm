@@ -110,4 +110,12 @@ macro(add_required_libs_per_platform)
   target_link_libraries(${VM_LIBRARY_NAME} dl)
   target_link_libraries(${VM_LIBRARY_NAME} m)
   target_link_libraries(${VM_LIBRARY_NAME} pthread)
+
+  # The VM builds on an ubuntu with openssl 1.0, thus the ssl plugin links to it.
+  # Ship ssl 1.0 with the VM, so the ssl plugin loads
+  if(BUILD_BUNDLE)
+    If(NOT (${CMAKE_SYSTEM_PROCESSOR} MATCHES "armv7l" OR (${CMAKE_SYSTEM_PROCESSOR} MATCHES "aarch64")))
+      add_third_party_dependency("openssl-1.0.2q")
+    endif()
+  endif()
 endmacro()
