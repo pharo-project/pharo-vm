@@ -28,9 +28,9 @@ RUN apt-get update; \
 RUN mkdir -p /opt/pharo
 RUN mkdir -p /opt/pharo/sources
 RUN mkdir -p /opt/pharo/build
-RUN groupadd --gid 1001 pharo
-RUN useradd --uid 501 --gid 1001 --home-dir /opt/pharo --no-create-home --no-user-group pharo
-RUN chown 501:1001 /opt/pharo -R && chmod 755 /opt/pharo -R
+RUN groupadd --gid 1000 pharo
+RUN useradd --uid 1000 --gid 1000 --home-dir /opt/pharo --no-create-home --no-user-group pharo
+RUN chown 1000:1000 /opt/pharo -R && chmod 755 /opt/pharo -R
 RUN rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
 WORKDIR /opt/pharo

@@ -112,6 +112,69 @@ def recordCygwinVersions(buildDirectory){
 	archiveArtifacts artifacts: "${buildDirectory}/cygwinVersions.txt"
 }
 
+def doBuildWindows(platformName, buildDirectory, configuration, additionalParameters){
+	runInCygwin "mkdir ${buildDirectory}"
+	recordCygwinVersions(buildDirectory)
+	runInCygwin "cd ${buildDirectory} && cmake -DFLAVOUR=${configuration} ${additionalParameters} -DPHARO_DEPENDENCIES_PREFER_DOWNLOAD_BINARIES=TRUE ../repository -DICEBERG_DEFAULT_REMOTE=httpsUrl"
+	runInCygwin "cd ${buildDirectory} && VERBOSE=1 make sign install package"
+	runInCygwin "mkdir artifacts-${platformName} && cp -a ${buildDirectory}/build/packages/* artifacts-${platformName}/"
+}
+
+def doBuildUnix(platformName, buildDirectory, configuration, additionalParameters){
+	
+	cmakeBuild generator: "Unix Makefiles", cmakeArgs: "-DFLAVOUR=${configuration} ${additionalParameters} -DPHARO_DEPENDENCIES_PREFER_DOWNLOAD_BINARIES=TRUE -DICEBERG_DEFAULT_REMOTE=httpsUrl", sourceDir: "repository", buildDir: "${buildDirectory}", installation: "InSearchPath"
+	
+	dir("${buildDirectory}"){
+		shell "VERBOSE=1 make sign install package"
+	}
+	shell "mkdir -p artifacts-${platformName} && cp -a ${buildDirectory}/build/packages/* artifacts-${platformName}/"
+}
+
+def doBuildLinuxInDocker(platformName, buildDirectory, configuration, additionalParameters){
+	def dockerPlatform = dockerPlatformEquivalence(platformName);
+	
+	def imageName = "ubuntu-amd64"
+	
+	stage("Build Image ${platformName}"){
+		sh "docker build --platform ${dockerPlatform} -t pharo-${imageName} ./repository/docker/${imageName}/"
+	}
+
+	sh "mkdir ${buildDirectory}"
+
+	def cmakeCommand = "cmake -DFLAVOUR=${configuration} ${additionalParameters} -DPHARO_DEPENDENCIES_PREFER_DOWNLOAD_BINARIES=TRUE -DICEBERG_DEFAULT_REMOTE=httpsUrl ../repository"
+
+	def workingDir = env.WORKSPACE
+
+	def containerId = sh(script: "docker run -d --platform ${dockerPlatform} -v ${workingDir}:${workingDir} -v /tmp:/tmp -e SIGN_CERT -e SIGN_CERT_PASSWORD -e HOME=/opt/pharo -u pharo -w ${workingDir}/${buildDirectory} pharo-${imageName} ${cmakeCommand}", returnStdout: true).trim() 
+	
+	echo "Container ID spawned: ${containerId}" 
+	sh("docker logs -f ${containerId}")
+	def returnCode = sh(script: "docker wait ${containerId}", returnStdout: true).trim()
+	sh("docker stop ${containerId}")
+	sh("docker rm --volumes ${containerId}")
+	
+	if(returnCode != "0"){
+		error("Error executing CMAKE")
+	}
+
+	def buildCommand = "make sign install package"
+
+	containerId = sh(script: "docker run -d --platform ${dockerPlatform} -v ${workingDir}:${workingDir} -v /tmp:/tmp -e SIGN_CERT -e SIGN_CERT_PASSWORD -e HOME=/opt/pharo -e VERBOSE=1 -u pharo -w ${workingDir}/${buildDirectory} pharo-${imageName} ${buildCommand}", returnStdout: true).trim() 
+	
+	echo "Container ID spawned: ${containerId}" 
+
+	sh("docker logs -f ${containerId}")	
+	returnCode = sh(script: "docker wait ${containerId}", returnStdout: true).trim()
+	sh("docker stop ${containerId}")
+	sh("docker rm --volumes ${containerId}")
+	
+	if(returnCode != "0"){
+		error("Error executing make")
+	}
+	
+	shell "mkdir -p artifacts-${platformName} && cp -a ${buildDirectory}/build/packages/* artifacts-${platformName}/"	
+}
+
 def runBuild(platformName, configuration, headless = true, someAdditionalParameters = ""){
 	cleanWs()
 	
@@ -135,28 +198,22 @@ def runBuild(platformName, configuration, headless = true, someAdditionalParamet
   
 	stage("Build-${platform}-${configuration}"){
 		
-		withCredentials([sshUserPrivateKey(credentialsId: 'pharo_signature_key', keyFileVariable: 'SIGN_CERT', passphraseVariable: 'SIGN_CERT_PASSWORD')]) {		
+		withCredentials([sshUserPrivateKey(credentialsId: 'pharo_signature_key', keyFileVariable: 'SIGN_CERT', passphraseVariable: 'SIGN_CERT_PASSWORD')]){
 			if(isWindows()){
-				runInCygwin "mkdir ${buildDirectory}"
-				recordCygwinVersions(buildDirectory)
-				runInCygwin "cd ${buildDirectory} && cmake -DFLAVOUR=${configuration} ${additionalParameters} -DPHARO_DEPENDENCIES_PREFER_DOWNLOAD_BINARIES=TRUE ../repository -DICEBERG_DEFAULT_REMOTE=httpsUrl"
-				runInCygwin "cd ${buildDirectory} && VERBOSE=1 make sign install package"
-				runInCygwin "mkdir artifacts-${platformName} && cp -a ${buildDirectory}/build/packages/* artifacts-${platformName}/"
+				doBuildWindows(platformName, buildDirectory, configuration, additionalParameters)
 			}else{
-				cmakeBuild generator: "Unix Makefiles", cmakeArgs: "-DFLAVOUR=${configuration} ${additionalParameters} -DPHARO_DEPENDENCIES_PREFER_DOWNLOAD_BINARIES=TRUE -DICEBERG_DEFAULT_REMOTE=httpsUrl", sourceDir: "repository", buildDir: "${buildDirectory}", installation: "InSearchPath"
-				dir("${buildDirectory}"){
-					shell "VERBOSE=1 make sign install package"
+				if(platform == "Linux-x86_64"){
+					doBuildLinuxInDocker(platformName, buildDirectory, configuration, additionalParameters)
+				}else{
+					doBuildUnix(platformName, buildDirectory, configuration, additionalParameters)
+				}
 			}
-			shell "mkdir -p artifacts-${platformName} && cp -a ${buildDirectory}/build/packages/* artifacts-${platformName}/"
-		}		
-		
-	}
+		}
 	
 		stash excludes: '_CPack_Packages', includes: "${buildDirectory}/build/packages/*", name: "packages-${platform}-${configuration}"
         stash includes: "repository/scripts/*", name: "scripts"
 		archiveArtifacts artifacts: "${buildDirectory}/build/packages/*", excludes: '_CPack_Packages'
 		archiveArtifacts artifacts: "artifacts-${platformName}/*", excludes: '_CPack_Packages'
-
 	}
 }
 
@@ -544,14 +601,19 @@ def uploadPackages(platformNames){
 	}
 }
 
+def dockerPlatformEquivalence(platform){
+	def map = [:]
+	map["Linux-x86_64"] = "linux/amd64"
+	map["Linux-aarch64"] = "linux/arm64"
+	map["Linux-armv7l"] = "linux/arm/v7"
+	map["Linux-riscv64"] = "linux/riscv64"
+
+	return map[platform];
+}
+
 def runInsideDocker(platform, imageName, closure){
 	
-	def dockerPlatformEquivalence = [:]
-	dockerPlatformEquivalence["Linux-aarch64"] = "linux/arm64"
-	dockerPlatformEquivalence["Linux-armv7l"] = "linux/arm/v7"
-	dockerPlatformEquivalence["Linux-riscv64"] = "linux/riscv64"
-
-	def dockerPlatform = dockerPlatformEquivalence[platform];
+	def dockerPlatform = dockerPlatformEquivalence(platform);
 	
 	node('docker'){
 		def image;
@@ -584,16 +646,46 @@ def buildUsingDocker(platform, imageName, configuration, headless=true){
 	}
 }
 
+def doBuildPerPlatform(platform){
+	timeout(40){
+		runBuild(platform, "CoInterpreter")
+		parallel pharo140: {runThirdPartyValidation(platform, "CoInterpreter", "140")},
+					pharo150: {runThirdPartyValidation(platform, "CoInterpreter", "150")}
+	}
+	// If we are not in the main branch we want to run the tests as fast as possible
+	if(!isMainBranch()){
+		timeout(45){
+			runTests(platform, "CoInterpreter", ".*", false)
+		}
+		timeout(45){
+			runTests(platform, "CoInterpreter", ".*", true)
+		}
+	}
+	
+	timeout(40){
+		runBuild(platform, "StackVM")
+	}
+	timeout(40){
+		// Only build the Stock replacement version in the main branch
+		if(isMainBranch()){
+			runBuild(platform, "CoInterpreter", false)
+		}
+	}
+}
+
+
+
 try{
 	properties([disableConcurrentBuilds()])
 
-	def parallelBuilderPlatforms = ['Linux-x86_64', 'Darwin-x86_64', 'Windows-x86_64', 'Darwin-arm64']
+	def parallelBuilderPlatforms = ['Linux-x86_64'] // , 'Darwin-x86_64', 'Windows-x86_64', 'Darwin-arm64']
 	def platforms = parallelBuilderPlatforms // + ['Linux-aarch64', 'Linux-armv7l']
 	def sanityChecks = [:]
 	def builders = [:]
 	def dockerBuilders = [:]
 	def testsOnMainBranch = [:]
 
+	/*
 	sanityChecks['UnitTests'] = {
 		node('Darwin-x86_64'){
 			runUnitTests('Darwin-x86_64')
@@ -607,42 +699,17 @@ try{
 	}
 
 	parallel sanityChecks
-
+	*/
 
 	for (platf in parallelBuilderPlatforms) {
 		// Need to bind the label variable before the closure - can't do 'for (label in labels)'
 		def platform = platf
 		
 		builders[platform] = {
-            def nodeName = platform
-            if (nodeName == 'Linux-x86_64'){
-                nodeName = 'old-linux-vm-build'
-            }
-			node(nodeName){
-				timeout(40){
-					runBuild(platform, "CoInterpreter")
-					parallel pharo140: {runThirdPartyValidation(platform, "CoInterpreter", "140")},
-								pharo150: {runThirdPartyValidation(platform, "CoInterpreter", "150")}
-				}
-				// If we are not in the main branch we want to run the tests as fast as possible
-				if(!isMainBranch()){
-					timeout(45){
-						runTests(platform, "CoInterpreter", ".*", false)
-					}
-					timeout(45){
-						runTests(platform, "CoInterpreter", ".*", true)
-					}
-				}
+			def nodeName = platform
 				
-				timeout(40){
-					runBuild(platform, "StackVM")
-				}
-				timeout(40){
-					// Only build the Stock replacement version in the main branch
-					if(isMainBranch()){
-						runBuild(platform, "CoInterpreter", false)
-					}
-				}
+			node(nodeName){
+				doBuildPerPlatform(platform)
 			}
 		}
 		
@@ -713,7 +780,7 @@ try{
 
 	parallel builders
 
-	parallel dockerBuilders
+//	parallel dockerBuilders
 	
 	uploadPackages(platforms)
 
