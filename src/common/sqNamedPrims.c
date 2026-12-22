@@ -435,10 +435,11 @@ ioLoadModuleOfLength(sqInt moduleNameIndex, sqInt moduleNameLength)
 {
 	ModuleEntry *module;
 	char *moduleNamePointer= pointerForOop((usqInt)moduleNameIndex);
-	char moduleName[256];
+	/* The FFI names a module by its path, so it may be as long as a file name */
+	char moduleName[FILENAME_MAX];
 	sqInt i;
 
-	if(moduleNameLength > 255) return 0; /* can't cope with those */
+	if(moduleNameLength >= FILENAME_MAX) return 0; /* can't cope with those */
 	for(i=0; i< moduleNameLength; i++)
 		moduleName[i] = moduleNamePointer[i];
 	moduleName[moduleNameLength] = 0;
@@ -527,10 +528,10 @@ sqInt
 ioUnloadModuleOfLength(sqInt moduleNameIndex, sqInt moduleNameLength)
 {
 	char *moduleNamePointer= pointerForOop((usqInt) moduleNameIndex);
-	char moduleName[256];
+	char moduleName[FILENAME_MAX];
 	sqInt i;
 
-	if(moduleNameLength > 255) return 0; /* can't cope with those */
+	if(moduleNameLength >= FILENAME_MAX) return 0; /* can't cope with those */
 	for(i=0; i< moduleNameLength; i++)
 		moduleName[i] = moduleNamePointer[i];
 	moduleName[moduleNameLength] = 0;
