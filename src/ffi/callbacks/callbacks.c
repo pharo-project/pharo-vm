@@ -4,11 +4,21 @@
 TSQueue* callbackQueue = NULL;
 
 void queue_add_pending_callback(CallbackInvocation *callback) {
+	if(callbackQueue == NULL){
+		return;
+	}
 	threadsafe_queue_put(callbackQueue, callback);
 }
 
 void initilizeCallbacks(int pharo_semaphore_index){
-    callbackQueue = threadsafe_queue_new(pharo_semaphore_new(pharo_semaphore_index));
+    Semaphore *semaphore = pharo_semaphore_new(pharo_semaphore_index);
+    if(semaphore == NULL){
+        return;
+    }
+    callbackQueue = threadsafe_queue_new(semaphore);
+    if(callbackQueue == NULL){
+        semaphore->free(semaphore);
+    }
 }
 
 static void callbackFrontend(ffi_cif *cif, void *ret, void* args[], void* cbPtr) {
@@ -35,9 +45,15 @@ static void callbackFrontend(ffi_cif *cif, void *ret, void* args[], void* cbPtr)
 Callback *callback_new(Runner* runner, ffi_type** parameters, sqInt count, ffi_type* returnType) {
     Callback *callback = malloc(sizeof(Callback));
     int returnCode;
+    if(callback == NULL){
+        primitiveFailFor(PrimErrNoMemory);
+        free(parameters);
+        return NULL;
+    }
     
     callback->runner = runner;
     callback->parameterTypes = parameters;
+    callback->userData = NULL;
     
     // Allocate closure and bound_puts
     callback->closure = ffi_closure_alloc(sizeof(ffi_closure), &(callback->functionAddress));
