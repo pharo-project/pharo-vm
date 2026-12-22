@@ -70,7 +70,9 @@ if(FEATURE_PLUGIN_SSL)
     else()
         find_package(OpenSSL REQUIRED)
         target_link_libraries(SqueakSSL PRIVATE OpenSSL::SSL OpenSSL::Crypto)
-    endif()
+		message(STATUS "Using OpenSSL version " ${OPENSSL_VERSION})
+		message(STATUS "Using OpenSSL from " ${OPENSSL_SSL_LIBRARY} " " ${OPENSSL_CRYPTO_LIBRARY} " " ${OPENSSL_INCLUDE_DIR})
+		endif()
 endif()
 
 # UnixOSProcessPlugin
