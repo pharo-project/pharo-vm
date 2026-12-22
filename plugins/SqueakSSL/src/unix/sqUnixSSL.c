@@ -103,13 +103,12 @@ sqInt sqSetupSSL(sqSSL *ssl, int server) {
 
 	logTrace("sqSetupSSL: Creating context\n");
 	ssl->ctx = SSL_CTX_new(ssl->method);
-	logTrace("sqSetupSSL: Disabling SSLv2 and SSLv3\n");
-	SSL_CTX_set_options(ssl->ctx, SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3);
-
 	if(!ssl->ctx) {
 		ERR_print_errors_fp(stdout);
 		return 0;
 	}
+	logTrace("sqSetupSSL: Disabling SSLv2 and SSLv3\n");
+	SSL_CTX_set_options(ssl->ctx, SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3);
 
 	logTrace("sqSetupSSL: setting cipher list\n");
 	SSL_CTX_set_cipher_list(ssl->ctx, "!ADH:HIGH:MEDIUM:@STRENGTH");
@@ -137,6 +136,10 @@ sqInt sqSetupSSL(sqSSL *ssl, int server) {
 
 	logTrace("sqSetupSSL: Creating SSL\n");
 	ssl->ssl = SSL_new(ssl->ctx);
+	if(!ssl->ssl) {
+		ERR_print_errors_fp(stderr);
+		return 0;
+	}
 	logTrace("sqSetupSSL: setting bios\n");
 	SSL_set_bio(ssl->ssl, ssl->bioRead, ssl->bioWrite);
 	return 1;
@@ -154,8 +157,15 @@ sqInt sqCreateSSL(void) {
 	sqSSL *ssl = NULL;
 
 	ssl = calloc(1, sizeof(sqSSL));
+	if(ssl == NULL) return 0;
 	ssl->bioRead = BIO_new(BIO_s_mem());
 	ssl->bioWrite = BIO_new(BIO_s_mem());
+	if(ssl->bioRead == NULL || ssl->bioWrite == NULL) {
+		BIO_free_all(ssl->bioRead);
+		BIO_free_all(ssl->bioWrite);
+		free(ssl);
+		return 0;
+	}
 	BIO_set_close(ssl->bioRead, BIO_CLOSE);
 	BIO_set_close(ssl->bioWrite, BIO_CLOSE);
 
@@ -166,7 +176,14 @@ sqInt sqCreateSSL(void) {
 	if(handle >= handleMax) {
 		int i, delta = 100;
 		/* Resize the handle buffer */
-		handleBuf = realloc(handleBuf, (handleMax+delta)*sizeof(void*));
+		sqSSL **newBuf = realloc(handleBuf, (handleMax+delta)*sizeof(void*));
+		if(newBuf == NULL) {
+			BIO_free_all(ssl->bioRead);
+			BIO_free_all(ssl->bioWrite);
+			free(ssl);
+			return 0;
+		}
+		handleBuf = newBuf;
 		for(i = handleMax; i < handleMax+delta; i++)
 			handleBuf[i] = NULL;
 		handleMax += delta;
@@ -527,6 +544,7 @@ sqInt sqSetStringPropertySSL(sqInt handle, int propID, char *propName, sqInt pro
 
 	if(propLen) {
 		property = strndup(propName, propLen);
+		if(property == NULL) return 0;
 	};
 
 	logTrace("sqSetStringPropertySSL(%d): %s\n", propID, property ? property : "(null)");
