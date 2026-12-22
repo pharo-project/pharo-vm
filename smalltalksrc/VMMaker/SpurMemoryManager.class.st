@@ -4498,10 +4498,14 @@ SpurMemoryManager >> doBecome: obj1 and: obj2 copyHash: copyHashFlag [
 		ifTrue: [ becomeEffectsFlags := becomeEffectsFlags bitOr: BecamePermanentObject ].
 
 	"Refuse to do an in-place become on classes since their being
-	 forwarded is used in the flush method cache implementations."
+	 forwarded is used in the flush method cache implementations.
+	 Refuse it too between a perm object and a context: it swaps their contents, and the
+	 context would end up in perm space (see isValidToMoveToPermSpace:). The out-of-place
+	 become clones the context outside perm space."
 	((self numSlotsOf: obj1) = (self numSlotsOf: obj2)
 	 and: [o1ClassIndex = 0
-	 and: [o2ClassIndex = 0]]) ifTrue:
+	 and: [o2ClassIndex = 0
+	 and: [(self inPlaceBecomeMovesAContextToPermSpace: obj1 and: obj2) not]]]) ifTrue:
 		[self inPlaceBecome: obj1 and: obj2 copyHashFlag: copyHashFlag.
 		 ^self].
 
@@ -6745,6 +6749,16 @@ SpurMemoryManager >> inPlaceBecome: obj1 and: obj2 copyHashFlag: copyHashFlag [
 			[self possibleOldObjectStoreInto: obj2]]
 ]
 
+{ #category : 'become implementation' }
+SpurMemoryManager >> inPlaceBecomeMovesAContextToPermSpace: obj1 and: obj2 [
+	"An in-place become swaps the contents of obj1 and obj2: answer whether one is a perm
+	 object and the other a context, which would then be in perm space."
+
+	<inline: true>
+	^ (self isPermanent: obj1) ~= (self isPermanent: obj2) and: [
+		  (self isContextNonImm: obj1) or: [ self isContextNonImm: obj2 ] ]
+]
+
 { #category : 'weakness and ephemerality' }
 SpurMemoryManager >> inactiveOrFailedToDeferScan: anEphemeron [
 	"Answer whether an ephemeron is inactive (has a marked key) or,
@@ -8475,6 +8489,12 @@ SpurMemoryManager >> isValidToMoveToPermSpace: objOop [
 	(self isPinned: objOop) 
 		ifTrue: [ ^ false ].	
 	
+	"A context can be married to a stack frame. A full GC keeps a stack page only if it marks a
+	 context married to one of its frames, and it does not mark perm objects: the page would be
+	 freed and the context left dead."
+	(self isContextNonImm: objOop)
+		ifTrue: [ ^ false ].
+
 	fmt := self formatOf: objOop. 
 	
 	^ ((self isWeakFormat: fmt) or: [ self isEphemeronFormat: fmt ]) not
