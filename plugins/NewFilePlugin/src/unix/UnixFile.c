@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include "NewFile.h"
 
 #include <unistd.h>
@@ -17,8 +18,13 @@ struct NewDirectory_s
 static char *
 makeCStringWithFixedString(const char *string, size_t stringSize)
 {
+    if(!string || stringSize == SIZE_MAX)
+        return NULL;
     char *cstring = malloc(stringSize + 1);
-    memcpy(cstring, string, stringSize);
+    if(!cstring)
+        return NULL;
+    if(stringSize > 0)
+        memcpy(cstring, string, stringSize);
     cstring[stringSize] = 0;
     return cstring;
 }
@@ -27,6 +33,8 @@ bool
 NewDirectory_create(const char *path, size_t pathSize)
 {
     char *cpath = makeCStringWithFixedString(path, pathSize);
+    if(!cpath)
+        return false;
     bool result = mkdir(cpath, 0755) == 0;
     free(cpath);
     return result;
@@ -35,6 +43,8 @@ NewDirectory_create(const char *path, size_t pathSize)
 bool NewDirectory_removeEmpty(const char *path, size_t pathSize)
 {
     char *cpath = makeCStringWithFixedString(path, pathSize);
+    if(!cpath)
+        return false;
     bool result = rmdir(cpath) == 0;
     free(cpath);
     return result;
@@ -44,12 +54,19 @@ NewDirectory_t *
 NewDirectory_open(const char *path, size_t pathSize)
 {
     char *cpath = makeCStringWithFixedString(path, pathSize);
-    DIR *handle = opendir(path);
+    if(!cpath)
+        return NULL;
+    DIR *handle = opendir(cpath);
     free(cpath);
     if(!handle)
         return NULL;
     
     NewDirectory_t *directory = calloc(1, sizeof(NewDirectory_t));
+    if(!directory)
+    {
+        closedir(handle);
+        return NULL;
+    }
     directory->handle = handle;
     return directory;
 }
@@ -99,6 +116,8 @@ PHARO_NEWFILE_EXPORT bool
 NewFile_deleteFile(const char *path, size_t pathSize)
 {
     char *cpath = makeCStringWithFixedString(path, pathSize);
+    if(!cpath)
+        return false;
     bool result = unlink(cpath) == 0;
     free(cpath);
     return result;
@@ -148,12 +167,19 @@ NewFile_open(const char *path, size_t pathSize, NewFileOpenMode_t mode, NewFileC
     }
     
     char *cpath = makeCStringWithFixedString(path, pathSize);
+    if(!cpath)
+        return NULL;
     int fd = open(cpath, openFlags, openMode);
     free(cpath);
     if(fd < 0)
         return NULL;
 
     NewFile_t *newFile = calloc(1, sizeof(NewFile_t));
+    if(!newFile)
+    {
+        close(fd);
+        return NULL;
+    }
     newFile->fileDescriptor = fd;
     return newFile;
 }
