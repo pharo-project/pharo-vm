@@ -256,6 +256,7 @@ struct VirtualMachine* sqGetInterpreterProxy(void)
 {
 	if(VM) return VM;
 	VM = (struct VirtualMachine *)calloc(1, sizeof(VirtualMachine));
+	if(!VM) return NULL;
 	/* Initialize Function pointers */
 	VM->majorVersion = majorVersion;
 	VM->minorVersion = minorVersion;
@@ -508,10 +509,16 @@ printPhaseTime(int phase)
 	if (phase == 1) {
 		time_t nowt;
 		struct tm nowtm;
+		char timebuf[128];
 		printTimes = 1;
 		nowt = time(0);
-		nowtm = *localtime(&nowt);
-		printf("started at %s", asctime(&nowtm));
+#if defined(_WIN32)
+		if (localtime_s(&nowtm, &nowt) == 0 && strftime(timebuf, sizeof(timebuf), "%c", &nowtm) > 0)
+			printf("started at %s\n", timebuf);
+#else
+		if (localtime_r(&nowt, &nowtm) != NULL && strftime(timebuf, sizeof(timebuf), "%c", &nowtm) > 0)
+			printf("started at %s\n", timebuf);
+#endif
 		lastusecs = ioUTCMicrosecondsNow();
 		return;
 	}
