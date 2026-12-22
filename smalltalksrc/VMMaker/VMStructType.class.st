@@ -386,6 +386,13 @@ VMStructType >> logError: aFormat withArgs: args [
 ]
 
 { #category : 'debug support' }
+VMStructType >> logWarn: aMessage [
+
+	<doNotGenerate>
+	self logWarn: aMessage withArgs: #()
+]
+
+{ #category : 'debug support' }
 VMStructType >> logWarn: aFormat _: arg1 _: arg2 _: arg3 [
 
 	<doNotGenerate>
