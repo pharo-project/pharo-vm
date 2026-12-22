@@ -12,6 +12,9 @@
  */
 WorkerTask *worker_task_new(void *externalFunction, ffi_cif *cif, void *parameters, void *returnHolder, int semaphoreIndex) {
     WorkerTask *task = malloc(sizeof(WorkerTask));
+    if (task == NULL) {
+        return NULL;
+    }
     
     task->type = CALLOUT;
     task->anExternalFunction = externalFunction;
@@ -26,6 +29,9 @@ WorkerTask *worker_task_new(void *externalFunction, ffi_cif *cif, void *paramete
 
 WorkerTask *worker_task_new_callback(CallbackInvocation* invocation) {
     WorkerTask *task = malloc(sizeof(WorkerTask));
+    if (task == NULL) {
+        return NULL;
+    }
     task->callbackSemaphore = invocation->payload;
     
     task->type = CALLBACK_RETURN;
@@ -34,6 +40,9 @@ WorkerTask *worker_task_new_callback(CallbackInvocation* invocation) {
 
 WorkerTask *worker_task_new_release() {
     WorkerTask *task = malloc(sizeof(WorkerTask));
+    if (task == NULL) {
+        return NULL;
+    }
     task->callbackSemaphore = NULL;
 
     task->type = WORKER_RELEASE;

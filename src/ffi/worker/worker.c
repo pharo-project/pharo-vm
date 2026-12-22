@@ -50,7 +50,11 @@ void worker_enter_callback(Runner* runner, CallbackInvocation* invocation){
 	 */
 
 	if(invocation->payload == NULL){
-		worker_run(worker);
+		if(pthread_equal(((Worker*)worker)->selfThread, pthread_self())){
+			worker_run(worker);
+		}else{
+			logError("Missing callback semaphore on foreign thread");
+		}
 		return;
 	}
 
@@ -63,6 +67,10 @@ void worker_enter_callback(Runner* runner, CallbackInvocation* invocation){
 
 void worker_callback_return(Runner* worker, CallbackInvocation *invocation){
     WorkerTask *task = worker_task_new_callback(invocation);
+    if (task == NULL) {
+        logError("Failed to allocate callback return task");
+        return;
+    }
     worker_add_call((Worker*)worker, task);
 }
 
@@ -75,6 +83,9 @@ void worker_callback_prepare(Runner* worker, CallbackInvocation *invocation){
 		invocation->payload = NULL;
 	}else{
 		invocation->payload = platform_semaphore_new(0);
+		if(invocation->payload == NULL){
+			logError("Failed to allocate callback semaphore");
+		}
 	}
 }
 
@@ -84,7 +95,23 @@ static void executeWorkerTask(Worker *worker, WorkerTask *task);
 
 Worker *worker_newSpawning(int spawn) {
     Worker *worker = (Worker *)malloc(sizeof(Worker));
-    
+    if (worker == NULL) {
+        return NULL;
+    }
+
+    Semaphore *queueSem = platform_semaphore_new(0);
+    if (queueSem == NULL) {
+        free(worker);
+        return NULL;
+    }
+
+    worker->taskQueue = threadsafe_queue_new(queueSem);
+    if (worker->taskQueue == NULL) {
+        platform_semaphore_free(queueSem);
+        free(worker);
+        return NULL;
+    }
+
     worker->hasToQuit = false;
     worker->nestedRuns = 0;
     worker->next = NULL;
@@ -93,7 +120,6 @@ Worker *worker_newSpawning(int spawn) {
      * worker->threadId = 0;
      * worker->selfThread = NULL;
      */
-    worker->taskQueue = threadsafe_queue_new(platform_semaphore_new(0));
     worker->runner.callbackEnterFunction = worker_enter_callback;
     worker->runner.callbackExitFunction = worker_callback_return;
     worker->runner.callbackPrepareInvocation = worker_callback_prepare;
@@ -102,6 +128,9 @@ Worker *worker_newSpawning(int spawn) {
     if(spawn){
     	if (pthread_create(&(worker->threadId), NULL, worker_run, (void *)worker) != 0) {
     		perror("pthread_create() error");
+    		threadsafe_queue_free(worker->taskQueue);
+    		platform_semaphore_free(queueSem);
+    		free(worker);
     		return NULL;
     	}
 
@@ -117,6 +146,10 @@ Worker *worker_new(){
 
 void worker_release(Worker *worker) {
     WorkerTask *task = worker_task_new_release();
+    if (task == NULL) {
+        logError("Failed to allocate worker release task");
+        return;
+    }
     worker_add_call((Worker*)worker, task);
 }
 
