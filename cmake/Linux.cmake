@@ -55,6 +55,10 @@ macro(add_third_party_dependencies_per_platform)
     if(${FEATURE_LIB_SDL2})
         include(cmake/importSDL2.cmake)
     endif()
+
+	if(${FEATURE_LIB_ARCHIVE})
+    	include(cmake/importLibArchive.cmake)
+  	endif()
 endmacro()
 
 
@@ -110,4 +114,22 @@ macro(add_required_libs_per_platform)
   target_link_libraries(${VM_LIBRARY_NAME} dl)
   target_link_libraries(${VM_LIBRARY_NAME} m)
   target_link_libraries(${VM_LIBRARY_NAME} pthread)
+
+  # The plugin for SSL requires OpenSSL, if we are making bundle it is better to use the OpenSSL that we 
+  # are shipping. For doing so, we need to download all thirdParty zip and find the library there.
+  if(BUILD_BUNDLE)
+	get_third_party_baseurl(BASEURL)
+
+	include(cmake/DownloadProject.cmake)
+
+    download_project(PROJ "thirdparty-full"
+        URL         "${BASEURL}thirdparty-full-20261215.zip"
+        ${UPDATE_DISCONNECTED_IF_AVAILABLE}
+    )
+
+	message(STATUS "Thirdparty root at: " ${thirdparty-full_SOURCE_DIR})
+
+	set(OPENSSL_ROOT_DIR ${thirdparty-full_SOURCE_DIR})
+
+  endif()
 endmacro()

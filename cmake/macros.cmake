@@ -123,15 +123,19 @@ macro(add_third_party_dependency_with_baseurl NAME BASEURL)
     add_dependencies(${VM_EXECUTABLE_NAME} ${NAME})
 endmacro()
 
-# Add a third party dependency taken from the files.pharo.org repository
-macro(add_third_party_dependency NAME)
+macro(get_third_party_baseurl OUTVARNAME)
     if(SIZEOF_VOID_P EQUAL 8)
         set(ARCH 64)
     else()
         set(ARCH 32)
     endif()
     get_platform_name(PLATNAME)
-    set(BASE_URL "https://files.pharo.org/vm/pharo-spur${ARCH}/${PLATNAME}/third-party/")
+    set(${OUTVARNAME} "https://files.pharo.org/vm/pharo-spur${ARCH}/${PLATNAME}/third-party/")
+endmacro()
+
+# Add a third party dependency taken from the files.pharo.org repository
+macro(add_third_party_dependency NAME)
+	get_third_party_baseurl(BASE_URL)
     add_third_party_dependency_with_baseurl(${NAME} ${BASE_URL})
 endmacro()
 

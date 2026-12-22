@@ -112,6 +112,67 @@ def recordCygwinVersions(buildDirectory){
 	archiveArtifacts artifacts: "${buildDirectory}/cygwinVersions.txt"
 }
 
+def doBuildWindows(platformName, buildDirectory, configuration, additionalParameters){
+	runInCygwin "mkdir ${buildDirectory}"
+	recordCygwinVersions(buildDirectory)
+	runInCygwin "cd ${buildDirectory} && cmake -DFLAVOUR=${configuration} ${additionalParameters} -DPHARO_DEPENDENCIES_PREFER_DOWNLOAD_BINARIES=TRUE ../repository -DICEBERG_DEFAULT_REMOTE=httpsUrl"
+	runInCygwin "cd ${buildDirectory} && VERBOSE=1 make sign install package"
+	runInCygwin "mkdir artifacts-${platformName} && cp -a ${buildDirectory}/build/packages/* artifacts-${platformName}/"
+}
+
+def doBuildUnix(platformName, buildDirectory, configuration, additionalParameters){
+	
+	cmakeBuild generator: "Unix Makefiles", cmakeArgs: "-DFLAVOUR=${configuration} ${additionalParameters} -DPHARO_DEPENDENCIES_PREFER_DOWNLOAD_BINARIES=TRUE -DICEBERG_DEFAULT_REMOTE=httpsUrl", sourceDir: "repository", buildDir: "${buildDirectory}", installation: "InSearchPath"
+	
+	dir("${buildDirectory}"){
+		shell "VERBOSE=1 make sign install package"
+	}
+	shell "mkdir -p artifacts-${platformName} && cp -a ${buildDirectory}/build/packages/* artifacts-${platformName}/"
+}
+
+def doBuildLinuxInDocker(platformName, buildDirectory, configuration, additionalParameters){
+	def dockerPlatform = dockerPlatformEquivalence(platformName);
+	
+	def imageName = "ubuntu-amd64"
+	
+	sh "docker build --platform ${dockerPlatform} -t pharo-${imageName} ./repository/docker/${imageName}/"
+
+	sh "mkdir ${buildDirectory}"
+
+	def cmakeCommand = "cmake -DFLAVOUR=${configuration} ${additionalParameters} -DPHARO_DEPENDENCIES_PREFER_DOWNLOAD_BINARIES=TRUE -DICEBERG_DEFAULT_REMOTE=httpsUrl ../repository"
+
+	def workingDir = env.WORKSPACE
+
+	def containerId = sh(script: "docker run -d --platform ${dockerPlatform} -v ${workingDir}:${workingDir} -v /tmp:/tmp -e SIGN_CERT -e SIGN_CERT_PASSWORD -e HOME=/opt/pharo -u pharo -w ${workingDir}/${buildDirectory} pharo-${imageName} ${cmakeCommand}", returnStdout: true).trim() 
+	
+	echo "Container ID spawned: ${containerId}" 
+	sh("docker logs -f ${containerId}")
+	def returnCode = sh(script: "docker wait ${containerId}", returnStdout: true).trim()
+	sh("docker stop ${containerId}")
+	sh("docker rm --volumes ${containerId}")
+	
+	if(returnCode != "0"){
+		error("Error executing CMAKE")
+	}
+
+	def buildCommand = "make sign install package"
+
+	containerId = sh(script: "docker run -d --platform ${dockerPlatform} -v ${workingDir}:${workingDir} -v /tmp:/tmp -e SIGN_CERT -e SIGN_CERT_PASSWORD -e HOME=/opt/pharo -e VERBOSE=1 -u pharo -w ${workingDir}/${buildDirectory} pharo-${imageName} ${buildCommand}", returnStdout: true).trim() 
+	
+	echo "Container ID spawned: ${containerId}" 
+
+	sh("docker logs -f ${containerId}")	
+	returnCode = sh(script: "docker wait ${containerId}", returnStdout: true).trim()
+	sh("docker stop ${containerId}")
+	sh("docker rm --volumes ${containerId}")
+	
+	if(returnCode != "0"){
+		error("Error executing make")
+	}
+	
+	shell "mkdir -p artifacts-${platformName} && cp -a ${buildDirectory}/build/packages/* artifacts-${platformName}/"	
+}
+
 def runBuild(platformName, configuration, headless = true, someAdditionalParameters = ""){
 	cleanWs()
 	
@@ -135,33 +196,27 @@ def runBuild(platformName, configuration, headless = true, someAdditionalParamet
   
 	stage("Build-${platform}-${configuration}"){
 		
-		withCredentials([sshUserPrivateKey(credentialsId: 'pharo_signature_key', keyFileVariable: 'SIGN_CERT', passphraseVariable: 'SIGN_CERT_PASSWORD')]) {		
+		withCredentials([sshUserPrivateKey(credentialsId: 'pharo_signature_key', keyFileVariable: 'SIGN_CERT', passphraseVariable: 'SIGN_CERT_PASSWORD')]){
 			if(isWindows()){
-				runInCygwin "mkdir ${buildDirectory}"
-				recordCygwinVersions(buildDirectory)
-				runInCygwin "cd ${buildDirectory} && cmake -DFLAVOUR=${configuration} ${additionalParameters} -DPHARO_DEPENDENCIES_PREFER_DOWNLOAD_BINARIES=TRUE ../repository -DICEBERG_DEFAULT_REMOTE=httpsUrl"
-				runInCygwin "cd ${buildDirectory} && VERBOSE=1 make sign install package"
-				runInCygwin "mkdir artifacts-${platformName} && cp -a ${buildDirectory}/build/packages/* artifacts-${platformName}/"
+				doBuildWindows(platformName, buildDirectory, configuration, additionalParameters)
 			}else{
-				cmakeBuild generator: "Unix Makefiles", cmakeArgs: "-DFLAVOUR=${configuration} ${additionalParameters} -DPHARO_DEPENDENCIES_PREFER_DOWNLOAD_BINARIES=TRUE -DICEBERG_DEFAULT_REMOTE=httpsUrl", sourceDir: "repository", buildDir: "${buildDirectory}", installation: "InSearchPath"
-				dir("${buildDirectory}"){
-					shell "VERBOSE=1 make sign install package"
+				if(platform == "Linux-x86_64"){
+					doBuildLinuxInDocker(platformName, buildDirectory, configuration, additionalParameters)
+				}else{
+					doBuildUnix(platformName, buildDirectory, configuration, additionalParameters)
+				}
 			}
-			shell "mkdir -p artifacts-${platformName} && cp -a ${buildDirectory}/build/packages/* artifacts-${platformName}/"
-		}		
-		
-	}
+		}
 	
 		stash excludes: '_CPack_Packages', includes: "${buildDirectory}/build/packages/*", name: "packages-${platform}-${configuration}"
         stash includes: "repository/scripts/*", name: "scripts"
 		archiveArtifacts artifacts: "${buildDirectory}/build/packages/*", excludes: '_CPack_Packages'
 		archiveArtifacts artifacts: "artifacts-${platformName}/*", excludes: '_CPack_Packages'
-
 	}
 }
 
-def runBuildFromSources(platformName, configuration, headless = true){
-	cleanWs()
+def runBuildFromSources(platformName, configuration, headless = true, deleteDirs = true, disableDeferredWipeout = false){
+   cleanWs(deleteDirs: deleteDirs, disableDeferredWipeout: disableDeferredWipeout)
 	
 	def platform = headless ? platformName : "${platformName}-stockReplacement"
 	def buildDirectory = headless ? "build" :"build-stockReplacement"
@@ -280,8 +335,8 @@ def runUnitTests(platform){
 	}
 }
 
-def runTests(platform, configuration, packages, withWorker, additionalParameters = ""){
-  cleanWs()
+def runTests(platform, configuration, packages, withWorker, additionalParameters = "", deleteDirs = true, disableDeferredWipeout = false){
+  cleanWs(deleteDirs: deleteDirs, disableDeferredWipeout: disableDeferredWipeout)
 
   def stageName = withWorker ? "Tests-${platform}-${configuration}-worker" : "Tests-${platform}-${configuration}"
   def hasWorker = withWorker ? "--worker" : ""
@@ -318,6 +373,68 @@ def runTests(platform, configuration, packages, withWorker, additionalParameters
                 
                 // If the tests fail, continue and just mark this as a failure
                 try {
+                  junit allowEmptyResults: true, testResults: "*.xml"
+                } catch (ex) {
+                  if (currentBuild.result == 'UNSTABLE'){
+                    currentBuild.result = 'FAILURE'
+                  }
+                  archiveArtifacts artifacts: '*.xml', excludes: '_CPack_Packages'
+                }
+			} finally{
+				if(fileExists('PharoDebug.log')){
+					shell "mv PharoDebug.log PharoDebug-${stageName}.log"
+					 archiveArtifacts allowEmptyArchive: true, artifacts: "PharoDebug-${stageName}.log", fingerprint: true
+				}
+				if(fileExists('crash.dmp')){
+					shell "mv crash.dmp crash-${stageName}.dmp"
+					archiveArtifacts allowEmptyArchive: true, artifacts: "crash-${stageName}.dmp", fingerprint: true
+				}
+				if(fileExists('progress.log')){
+					shell "mv progress.log progress-${stageName}.log"
+					shell "cat progress-${stageName}.log"
+					archiveArtifacts allowEmptyArchive: true, artifacts: "progress-${stageName}.log", fingerprint: true
+				}
+			}
+		}
+	}
+}
+
+def runThirdPartyValidation(platform, configuration, pharoVersion){
+	cleanWs()
+
+	def stageName = "ThirdPartyValidation-${platform}-${pharoVersion}"
+	def dirName = "runThirdPartyValidation-${pharoVersion}"
+
+	stage(stageName){
+		unstash name: "scripts"
+		unstash name: "packages-${platform}-${configuration}"
+		shell "mkdir ${dirName}"
+		dir(dirName){
+			try{
+				shell "wget -O - get.pharo.org/64/${pharoVersion} | bash "
+				shell "echo ${pharoVersion} > pharo.version"
+          
+				if(isWindows()){
+					runInCygwin "cd ${dirName} && unzip ../build/build/packages/PharoVM-*-${platform}-bin.zip -d ."
+					runInCygwin "PHARO_CI_TESTING_ENVIRONMENT=true cd ${dirName} && ./PharoConsole.exe  --logLevel=4 Pharo.image metacello install 'github://tesonep/pharo-vm-thirdParty-validator:main' ThirdPartyValidator"
+                    runInCygwin "PHARO_CI_TESTING_ENVIRONMENT=true cd ${dirName} && ./PharoConsole.exe --logLevel=4 Pharo.image test --junit-xml-output --stage-name ${stageName} 'ThirdParty-Validator'"
+
+				} else {
+					shell "unzip ../build/build/packages/PharoVM-*-${platform}-bin.zip -d ."
+
+					if(platform == 'Darwin-x86_64' || platform == 'Darwin-arm64'){
+						shell "PHARO_CI_TESTING_ENVIRONMENT=true ./Pharo.app/Contents/MacOS/Pharo --logLevel=4 Pharo.image metacello install 'github://tesonep/pharo-vm-thirdParty-validator:main' ThirdPartyValidator"
+						shell "PHARO_CI_TESTING_ENVIRONMENT=true ./Pharo.app/Contents/MacOS/Pharo --logLevel=4 Pharo.image test --junit-xml-output --stage-name ${stageName} 'ThirdParty-Validator'"
+					}
+
+					if(platform == 'Linux-x86_64' || platform == 'Linux-aarch64' || platform == 'Linux-armv7l'){
+						shell "PHARO_CI_TESTING_ENVIRONMENT=true ./pharo --logLevel=4 Pharo.image metacello install 'github://tesonep/pharo-vm-thirdParty-validator:main' ThirdPartyValidator"
+						shell "PHARO_CI_TESTING_ENVIRONMENT=true ./pharo --logLevel=4 Pharo.image test --junit-xml-output --stage-name ${stageName} 'ThirdParty-Validator'" 
+					}
+				}
+
+				// If the tests fail, continue and just mark this as a failure
+				try {
                   junit allowEmptyResults: true, testResults: "*.xml"
                 } catch (ex) {
                   if (currentBuild.result == 'UNSTABLE'){
@@ -482,18 +599,30 @@ def uploadPackages(platformNames){
 	}
 }
 
+def dockerPlatformEquivalence(platform){
+	def map = [:]
+	map["Linux-x86_64"] = "linux/amd64"
+	map["Linux-aarch64"] = "linux/arm64"
+	map["Linux-armv7l"] = "linux/arm/v7"
+	map["Linux-riscv64"] = "linux/riscv64"
+
+	return map[platform];
+}
+
 def runInsideDocker(platform, imageName, closure){
-	node('docker20'){
-		cleanWs()
+	
+	def dockerPlatform = dockerPlatformEquivalence(platform);
+	
+	node('docker'){
 		def image;
 		stage("Build Image ${platform}"){
 			unstash name: "dockerfiles"
-			image = docker.build("pharo-${imageName}","./docker/${imageName}/")
+			image = docker.build("pharo-${imageName}","--platform ${dockerPlatform} ./docker/${imageName}/")
 		}
 		
 		echo "Building using workspace " + env.WORKSPACE
 			
-		image.inside("-v /tmp:/tmp -e HOME=/opt/pharo -u pharo", closure)
+		image.inside("--platform ${dockerPlatform} -v /tmp:/tmp -e HOME=/opt/pharo -u pharo", closure)
 	}
 }
 
@@ -501,7 +630,7 @@ def runTestsUsingDocker(platform, imageName, configuration, packages, withWorker
 	
 	runInsideDocker(platform, imageName){
 		timeout(45){
-			runTests(platform, configuration, packages, withWorker, "--no-default-preferences")
+			runTests(platform, configuration, packages, withWorker, "--no-default-preferences", false, true)
 		}
 	}
 }
@@ -510,10 +639,39 @@ def buildUsingDocker(platform, imageName, configuration, headless=true){
 
 	runInsideDocker(platform, imageName){
 		timeout(45){
-			runBuildFromSources(platform, configuration, headless)
+			runBuildFromSources(platform, configuration, headless, false, true)
 		}
 	}
 }
+
+def doBuildPerPlatform(platform){
+	timeout(40){
+		runBuild(platform, "CoInterpreter")
+		parallel pharo140: {runThirdPartyValidation(platform, "CoInterpreter", "140")},
+					pharo150: {runThirdPartyValidation(platform, "CoInterpreter", "150")}
+	}
+	// If we are not in the main branch we want to run the tests as fast as possible
+	if(!isMainBranch()){
+		timeout(45){
+			runTests(platform, "CoInterpreter", ".*", false)
+		}
+		timeout(45){
+			runTests(platform, "CoInterpreter", ".*", true)
+		}
+	}
+	
+	timeout(40){
+		runBuild(platform, "StackVM")
+	}
+	timeout(40){
+		// Only build the Stock replacement version in the main branch
+		if(isMainBranch()){
+			runBuild(platform, "CoInterpreter", false)
+		}
+	}
+}
+
+
 
 try{
 	properties([disableConcurrentBuilds()])
@@ -539,39 +697,15 @@ try{
 
 	parallel sanityChecks
 
-
 	for (platf in parallelBuilderPlatforms) {
 		// Need to bind the label variable before the closure - can't do 'for (label in labels)'
 		def platform = platf
 		
 		builders[platform] = {
-            def nodeName = platform
-            if (nodeName == 'Linux-x86_64'){
-                nodeName = 'old-linux-vm-build'
-            }
-			node(nodeName){
-				timeout(40){
-					runBuild(platform, "CoInterpreter")
-				}
-				// If we are not in the main branch we want to run the tests as fast as possible
-				if(!isMainBranch()){
-					timeout(45){
-						runTests(platform, "CoInterpreter", ".*", false)
-					}
-					timeout(45){
-						runTests(platform, "CoInterpreter", ".*", true)
-					}
-				}
+			def nodeName = platform
 				
-				timeout(40){
-					runBuild(platform, "StackVM")
-				}
-				timeout(40){
-					// Only build the Stock replacement version in the main branch
-					if(isMainBranch()){
-						runBuild(platform, "CoInterpreter", false)
-					}
-				}
+			node(nodeName){
+				doBuildPerPlatform(platform)
 			}
 		}
 		
@@ -589,16 +723,15 @@ try{
 		}	
 	}
 
-	/*
 	dockerBuilders['Linux-aarch64'] = {
 		buildUsingDocker('Linux-aarch64', 'ubuntu-arm64', "CoInterpreter")
 
 		// If we are not in the main branch we want to run the tests as fast as possible
 		if(!isMainBranch()){
-			runTestsUsingDocker('Linux-aarch64', 'ubuntu-arm64', "CoInterpreter", "Kernel.*|Zinc.*", false)
+				runTestsUsingDocker('Linux-aarch64', 'ubuntu-arm64', "CoInterpreter", ".*", false)
 			}else{
 				testsOnMainBranch['Linux-aarch64'] = {
-					runTestsUsingDocker('Linux-aarch64', 'ubuntu-arm64', "CoInterpreter", "Kernel.*|Zinc.*", false)
+					runTestsUsingDocker('Linux-aarch64', 'ubuntu-arm64', "CoInterpreter", ".*", false)
 				}
 			}
 		
@@ -608,26 +741,42 @@ try{
 	}
 
 	dockerBuilders['Linux-armv7l'] = {
-		buildUsingDocker('Linux-armv7l', 'debian10-armv7', "CoInterpreter")	
+		buildUsingDocker('Linux-armv7l', 'debian13-armv7', "CoInterpreter")	
 
 		// If we are not in the main branch we want to run the tests as fast as possible
 		if(!isMainBranch()){
-			runTestsUsingDocker('Linux-armv7l', 'debian10-armv7', "CoInterpreter", "Kernel.*|Zinc.*", false)
+			runTestsUsingDocker('Linux-armv7l', 'debian10-armv7', "CoInterpreter", ".*", false)
 		}else{
 			testsOnMainBranch['Linux-armv7l'] = {
-				runTestsUsingDocker('Linux-armv7l', 'debian10-armv7', "CoInterpreter", "Kernel.*|Zinc.*", false)
+				runTestsUsingDocker('Linux-armv7l', 'debian10-armv7', "CoInterpreter", ".*", false)
 			}
 		}
 		
 		if(isMainBranch()){
-			buildUsingDocker('Linux-armv7l', 'debian10-armv7', "CoInterpreter", false)
+			buildUsingDocker('Linux-armv7l', 'debian13-armv7', "CoInterpreter", false)
 		}
 	}
-	*/
+
+	dockerBuilders['Linux-riscv64'] = {
+		buildUsingDocker('Linux-riscv64', 'debian13-riscv64', "CoInterpreter")
+
+		// If we are not in the main branch we want to run the tests as fast as possible
+		if(!isMainBranch()){
+				runTestsUsingDocker('Linux-riscv64', 'debian13-riscv64', "CoInterpreter", ".*", false)
+			}else{
+				testsOnMainBranch['Linux-riscv64'] = {
+					runTestsUsingDocker('Linux-riscv64', 'debian13-riscv64', "CoInterpreter", ".*", false)
+				}
+			}
+		
+		if(isMainBranch()){
+			buildUsingDocker('Linux-riscv64', 'debian13-riscv64', "CoInterpreter", false)
+		}
+	}
 
 	parallel builders
 
-	parallel dockerBuilders
+//	parallel dockerBuilders
 	
 	uploadPackages(platforms)
 

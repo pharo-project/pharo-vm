@@ -51,6 +51,10 @@ macro(add_third_party_dependencies_per_platform)
     if(${FEATURE_LIB_SDL2})
         include(cmake/importSDL2.cmake)
     endif()
+
+	if(${FEATURE_LIB_ARCHIVE})
+    	include(cmake/importLibArchive.cmake)
+	endif()
 endmacro()
 
 

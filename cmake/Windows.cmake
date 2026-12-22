@@ -70,7 +70,7 @@ configure_file("${Win32ResourcesFolder}/${VM_EXECUTABLE_CONSOLE_NAME}.exe.manife
 macro(add_third_party_dependencies_per_platform)
 
     if (BUILD_BUNDLE AND CYGWIN)
-		add_third_party_dependency("gcc-runtime-3.4")
+		add_third_party_dependency("gcc-runtime-13-win32-20261215")
     endif()
     
     if(${FEATURE_LIB_GIT2})
@@ -88,6 +88,10 @@ macro(add_third_party_dependencies_per_platform)
     if(${FEATURE_LIB_SDL2})
         include(cmake/importSDL2.cmake)
     endif()
+
+	if(${FEATURE_LIB_ARCHIVE})
+    	include(cmake/importLibArchive.cmake)
+  	endif()
 endmacro()
 
 macro(configure_installables INSTALL_COMPONENT)
