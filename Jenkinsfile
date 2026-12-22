@@ -135,9 +135,7 @@ def doBuildLinuxInDocker(platformName, buildDirectory, configuration, additional
 	
 	def imageName = "ubuntu-amd64"
 	
-	stage("Build Image ${platformName}"){
-		sh "docker build --platform ${dockerPlatform} -t pharo-${imageName} ./repository/docker/${imageName}/"
-	}
+	sh "docker build --platform ${dockerPlatform} -t pharo-${imageName} ./repository/docker/${imageName}/"
 
 	sh "mkdir ${buildDirectory}"
 
@@ -678,14 +676,13 @@ def doBuildPerPlatform(platform){
 try{
 	properties([disableConcurrentBuilds()])
 
-	def parallelBuilderPlatforms = ['Linux-x86_64'] // , 'Darwin-x86_64', 'Windows-x86_64', 'Darwin-arm64']
+	def parallelBuilderPlatforms = ['Linux-x86_64', 'Darwin-x86_64', 'Windows-x86_64', 'Darwin-arm64']
 	def platforms = parallelBuilderPlatforms // + ['Linux-aarch64', 'Linux-armv7l']
 	def sanityChecks = [:]
 	def builders = [:]
 	def dockerBuilders = [:]
 	def testsOnMainBranch = [:]
 
-	/*
 	sanityChecks['UnitTests'] = {
 		node('Darwin-x86_64'){
 			runUnitTests('Darwin-x86_64')
@@ -699,7 +696,6 @@ try{
 	}
 
 	parallel sanityChecks
-	*/
 
 	for (platf in parallelBuilderPlatforms) {
 		// Need to bind the label variable before the closure - can't do 'for (label in labels)'
