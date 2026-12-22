@@ -431,7 +431,7 @@ def runThirdPartyValidation(platform, configuration, pharoVersion){
 
 					if(platform == 'Linux-x86_64' || platform == 'Linux-aarch64' || platform == 'Linux-armv7l'){
 						shell "PHARO_CI_TESTING_ENVIRONMENT=true ./pharo --logLevel=4 Pharo.image metacello install 'github://tesonep/pharo-vm-thirdParty-validator:main' ThirdPartyValidator"
-						shell "PHARO_CI_TESTING_ENVIRONMENT=true ./pharo --logLevel=4 Pharo.image --logLevel=4 Pharo.image test --junit-xml-output --stage-name ${stageName} 'ThirdParty-Validator'" 
+						shell "PHARO_CI_TESTING_ENVIRONMENT=true ./pharo --logLevel=4 Pharo.image test --junit-xml-output --stage-name ${stageName} 'ThirdParty-Validator'" 
 					}
 				}
 
