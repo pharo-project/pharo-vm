@@ -623,7 +623,7 @@ TMethod >> computePossibleSideEffectsInto: writtenToVars visited: visitedSelecto
 				ifTrue:
 					[writtenToVars add: node variable name].
 			(node isSend
-			 and: [node isBuiltinOperator not
+			 and: [(aCodeGen isBuiltinSelector: node selector) not
 			 and: [(aCodeGen isStructSend: node) not]]) ifTrue:
 				[(aCodeGen methodNamed: node selector) ifNotNil:
 					[:method|
@@ -1465,7 +1465,7 @@ TMethod >> isNode: aNode substitutableFor: argName inMethod: targetMeth in: aCod
 		[node isSend
 			ifTrue:
 				[((aCodeGen mostBasicConstantSelectors includes: node selector)
-				  or: [node isBuiltinOperator]) ifFalse: [^false].
+				  or: [aCodeGen isBuiltinSelector: node selector]) ifFalse: [^false].
 				 count := count + 1] ifFalse:
 		[node isVariable ifTrue:
 			[(aCodeGen isNonArgumentImplicitReceiverVariableName: node name) ifFalse:
@@ -1745,7 +1745,6 @@ TMethod >> prepareMethodIn: aCodeGen [
 						inMethod: self.
 					(aCodeGen isBuiltinSelector: node selector)
 						ifTrue: [
-							node isBuiltinOperator: true.
 							"If a to:by:do:'s limit has side-effects, declare the limit variable, otherwise delete it from the args"
 							node selector = #to:by:do: ifTrue: [
 								self
