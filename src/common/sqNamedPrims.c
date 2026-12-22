@@ -54,6 +54,7 @@ addToModuleList(char *pluginName, void* handle, sqInt ffiFlag)
 	ModuleEntry *module;
 
 	module = (ModuleEntry*) calloc(1, sizeof(ModuleEntry) + strlen(pluginName));
+	if(!module) return NULL;
 	strcpy(module->name, pluginName);
 	module->handle = handle;
 	module->ffiLoaded = ffiFlag;
@@ -262,7 +263,11 @@ findAndLoadModule(char *pluginName, sqInt ffiLoad)
 	if(ffiLoad) {
 		/* When dealing with the FFI, don't attempt to mess around internally */
 		if(!handle) return NULL;
-		return addToModuleList(pluginName, handle, ffiLoad);
+		module = addToModuleList(pluginName, handle, ffiLoad);
+		if(!module) {
+			ioFreeModule(handle);
+		}
+		return module;
 	}
 	/* NOT ffiLoad */
 	if(!handle) {
@@ -273,6 +278,12 @@ findAndLoadModule(char *pluginName, sqInt ffiLoad)
 			return NULL; /* PluginName_setInterpreter() not found */
 	}
 	module = addToModuleList(pluginName, handle, ffiLoad);
+	if(!module) {
+		if(handle != intrinsicsModule->handle) {
+			ioFreeModule(handle);
+		}
+		return NULL;
+	}
 	if(!callInitializersIn(module)) {
 		/* Initializers failed */
 		if(handle != intrinsicsModule->handle) {
@@ -298,6 +309,7 @@ findOrLoadModule(char *pluginName, sqInt ffiLoad)
 	if(!intrinsicsModule) {
 		/* Load intrinsics (if possible) */
 		intrinsicsModule = addToModuleList("", NULL, 1);
+		if(!intrinsicsModule) return NULL;
 		firstModule = NULL; /* drop off module list - will never be unloaded */
 	}
 
