@@ -250,9 +250,9 @@ sqInt	rstatus, cstatus;
 		return FA_CANT_OPEN_DIR;
 
 	rstatus = faReadDirectory(aFaPath);
-	if (rstatus == FA_NO_MORE_DATA) {
+	if (rstatus != FA_SUCCESS) {
 		cstatus = faCloseDirectory(aFaPath);
-		if (cstatus != FA_SUCCESS)
+		if (rstatus == FA_NO_MORE_DATA && cstatus != FA_SUCCESS)
 			return cstatus; }
 	return rstatus;
 }
