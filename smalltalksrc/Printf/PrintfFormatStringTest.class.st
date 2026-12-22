@@ -71,7 +71,7 @@ PrintfFormatStringTest >> testOnePrintPointer [
 { #category : 'as yet unclassified' }
 PrintfFormatStringTest >> testOnePrintString [
 
-	self assert: 'Here is a point "3@4".' equals: ('Here is a point "%P".' printf: 3@4)
+	self assert: 'Here is a point "(3@4)".' equals: ('Here is a point "%P".' printf: 3@4)
 ]
 
 { #category : 'as yet unclassified' }
