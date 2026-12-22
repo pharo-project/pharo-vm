@@ -21,6 +21,7 @@ sqInt isPinned(sqInt objOop);
 sqInt isPointers(sqInt oop);
 
 sqInt stSizeOf(sqInt oop);
+sqInt byteSizeOf(sqInt oop);
 sqInt slotSizeOf(sqInt oop);
 
 sqInt isKindOfClass(sqInt, sqInt);

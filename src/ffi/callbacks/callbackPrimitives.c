@@ -32,6 +32,15 @@ PrimitiveWithDepth(primitiveGetCallbackInvocationUserData, 2){
     callbackInvocation = (CallbackInvocation *)getHandler(receiver);
     checkFailed();
 
+	if(callbackInvocation == NULL){
+		primitiveFail();
+		return;
+	}
+	if(callbackInvocation->callback->userData == NULL){
+		primitiveEndReturn(nilObject());
+		return;
+	}
+
 	sqInt returnValue = stringForCString((char*)callbackInvocation->callback->userData);
 	if(!returnValue){
 		primitiveFailFor(PrimErrNoMemory);
@@ -145,27 +154,53 @@ PrimitiveWithDepth(primitiveRegisterCallback, 3){
     //This array is freed when the callback is released.
     //If there is an error during the creation of the callback.
     //callback_new() frees it.
-    parameters = malloc(count*sizeof(void*));
+    parameters = count > 0 ? malloc(count * sizeof(void*)) : NULL;
+    if(count > 0 && parameters == NULL){
+        primitiveFailFor(PrimErrNoMemory);
+        return;
+    }
     for (idx = 0; idx < count; idx += 1) {
         parameters[idx] = (getHandler(stObjectat(paramArray, idx + 1)));
     }
-    checkFailed();
+    if(failed()){
+        free(parameters);
+        return;
+    }
 
     callback = callback_new(runner, parameters, count, returnType);
     checkFailed();
+    callback->userData = NULL;
 
-    if(debugString == nilObject()){
-    	callback->userData = NULL;
-    }else{
-    	callback->userData = malloc(strlen(readString(debugString)) + 1);
-    	strcpy(callback->userData, readString(debugString));
+    if(debugString != nilObject()){
+    	const char *debugCString = readString(debugString);
+    	if(debugCString == NULL){
+    		callback_release(callback);
+    		primitiveFailFor(PrimErrBadArgument);
+    		return;
+    	}
+    	sqInt debugLen = byteSizeOf(debugString);
+    	callback->userData = malloc((size_t)debugLen + 1);
+    	if(callback->userData == NULL){
+    		callback_release(callback);
+    		primitiveFailFor(PrimErrNoMemory);
+    		return;
+    	}
+    	memcpy(callback->userData, debugCString, (size_t)debugLen);
+    	((char *)callback->userData)[debugLen] = '\0';
     }
 
     setHandler(receiver, callback->functionAddress);
-    checkFailed();
+    if(failed()){
+    	callback_release(callback);
+    	return;
+    }
 
     writeAddress(callbackHandle, callback);
-    checkFailed();
+    if(failed()){
+    	setHandler(receiver, NULL);
+    	callback_release(callback);
+    	return;
+    }
 
     primitiveEnd();
 }
