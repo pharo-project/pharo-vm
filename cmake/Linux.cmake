@@ -59,6 +59,10 @@ macro(add_third_party_dependencies_per_platform)
 	if(${FEATURE_LIB_ARCHIVE})
     	include(cmake/importLibArchive.cmake)
   	endif()
+
+    if(${FEATURE_LIB_SPX_SUBPROCESS})
+        include(cmake/importSpxSubprocess.cmake)
+    endif()
 endmacro()
 
 
