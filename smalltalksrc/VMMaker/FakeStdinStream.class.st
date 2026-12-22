@@ -94,3 +94,8 @@ FakeStdinStream >> simulator: aCogVMSimulator [
 	simulator := aCogVMSimulator.
 	atEnd := false
 ]
+
+{ #category : 'accessing' }
+FakeStdinStream >> stream [
+	^ self
+]
