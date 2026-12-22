@@ -18,11 +18,23 @@ vm_file_dialog_is_nop(void)
 VMErrorCode
 vm_file_dialog_run_modal_open(VMFileDialog *dialog)
 {
+    if(!dialog)
+        return VM_ERROR_NULL_POINTER;
+
+    dialog->succeeded = false;
+    dialog->selectedFileName = NULL;
+
     // Convert the filter description and extension.
     WCHAR *filterDescription = vm_string_convert_utf8_to_utf16(dialog->filterDescription);
 	char *filterPattern = vm_string_concat("*", dialog->filterExtension);
-    WCHAR *filterExtension = vm_string_convert_utf8_to_utf16(filterPattern);
+    WCHAR *filterExtension = filterPattern ? vm_string_convert_utf8_to_utf16(filterPattern) : NULL;
 	free(filterPattern);
+    if(!filterDescription || !filterExtension)
+    {
+        free(filterDescription);
+        free(filterExtension);
+        return VM_ERROR_OUT_OF_MEMORY;
+    }
 
     COMDLG_FILTERSPEC filters[2];
 	filters[0].pszName = filterDescription;
@@ -72,7 +84,7 @@ vm_file_dialog_run_modal_open(VMFileDialog *dialog)
 					}
                     else
                     {
-                        free(resultString);
+                        resultCode = VM_ERROR_OUT_OF_MEMORY;
                     }
 
 					CoTaskMemFree(filePath);
