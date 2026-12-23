@@ -21,7 +21,7 @@
 
 #include <signal.h>
 
-char _imageName[PATH_MAX];
+static char _imageName[PATH_MAX];
 char vmFullPath[PATH_MAX];
 char vmPath[PATH_MAX];
 
