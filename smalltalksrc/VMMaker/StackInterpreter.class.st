@@ -211,6 +211,9 @@ nativeSP
 nativeStackPointer
 	- Lowcode, the native (C) stack pointer (?; then why nativeSP?)
 
+nextPollUsecs
+	- if non-zero, the micosecond clock value at which to next poll for events, used to control event polling rate
+
 nextWakeupUsecs
 	- if non-zero, the micosecond clock value at which the next delay expires
 
@@ -332,6 +335,7 @@ Class {
 		'highestRunnableProcessPriority',
 		'reenterInterpreter',
 		'nextWakeupUsecs',
+		'nextPollUsecs',
 		'interruptPending',
 		'imageHeaderFlags',
 		'extraVMMemory',
@@ -589,7 +593,7 @@ If ffi is put as a separate header, slang will sort the header and put it outsid
 
 	self
 		declareCAsUSqLong:
-			#( nextWakeupUsecs longRunningPrimitiveGCUsecs
+			#( nextPollUsecs nextWakeupUsecs longRunningPrimitiveGCUsecs
 			   longRunningPrimitiveStartUsecs longRunningPrimitiveStopUsecs
 	"these are high-frequency enough that they're overflowing quite quickly on modern hardware"
 			   statProcessSwitch statForceInterruptCheck
@@ -3888,7 +3892,11 @@ StackInterpreter >> checkForEventsMayContextSwitch: mayContextSwitch [
 		  and: [self synchronousSignal: sema]) ifTrue:
 			[switched := true]].
 	
-	now := self ioUTCMicroseconds.
+	"Poll for asynchronous I/O (sockets, files) every 20 ms, so that their semaphores are
+	 signalled even when the idle process does not get to run."
+	(now := self ioUTCMicroseconds) >= nextPollUsecs ifTrue:
+		[self ioProcessEvents.
+		 nextPollUsecs := now + 20000].
 
 	nextWakeupUsecs ~= 0 ifTrue:
 		[now >= nextWakeupUsecs ifTrue:
@@ -7517,6 +7525,7 @@ StackInterpreter >> initialize [
 	stackPage := overflowedPage := 0.
 	extraFramesToMoveOnOverflow := 0.
 	highestRunnableProcessPriority := 0.
+	nextPollUsecs := 0.
 	nextWakeupUsecs := 0.
 	tempOop := tempOop2 := theUnknownShort := 0.
 	maxStacksToPrint := 0.
