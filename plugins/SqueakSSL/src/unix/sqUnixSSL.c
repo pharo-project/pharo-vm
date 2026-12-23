@@ -323,11 +323,13 @@ sqInt sqConnectSSL(sqInt handle, char* srcBuf, sqInt srcLen, char *dstBuf, sqInt
 		}
 		// fallback for missing sAN or non-provided serverName
 		if (matched == NO_MATCH_DONE_YET || matched == NO_SAN_PRESENT) {
-			X509_NAME_get_text_by_NID(X509_get_subject_name(cert),
+			/* X509_NAME_get_text_by_NID returns -1 and writes nothing when there is no CN. */
+			if (X509_NAME_get_text_by_NID(X509_get_subject_name(cert),
 						      NID_commonName, peerName,
-						      sizeof(peerName));
-			logTrace("sqConnectSSL: peerName = %s\n", peerName);
-			ssl->peerName = strndup(peerName, sizeof(peerName) - 1);
+						      sizeof(peerName)) >= 0) {
+				logTrace("sqConnectSSL: peerName = %s\n", peerName);
+				ssl->peerName = strndup(peerName, sizeof(peerName) - 1);
+			}
 		}
 		X509_free(cert);
 
@@ -410,11 +412,13 @@ sqInt sqAcceptSSL(sqInt handle, char* srcBuf, sqInt srcLen, char *dstBuf, sqInt 
 	logTrace("sqAcceptSSL: cert = %p\n", cert);
 
 	if(cert) {
-		X509_NAME_get_text_by_NID(X509_get_subject_name(cert),
+		/* X509_NAME_get_text_by_NID returns -1 and writes nothing when there is no CN. */
+		if (X509_NAME_get_text_by_NID(X509_get_subject_name(cert),
 					      NID_commonName, peerName,
-					      sizeof(peerName));
-		logTrace("sqAcceptSSL: peerName = %s\n", peerName);
-		ssl->peerName = strndup(peerName, sizeof(peerName) - 1);
+					      sizeof(peerName)) >= 0) {
+			logTrace("sqAcceptSSL: peerName = %s\n", peerName);
+			ssl->peerName = strndup(peerName, sizeof(peerName) - 1);
+		}
 		X509_free(cert);
 
 		/* Check the result of verification */
