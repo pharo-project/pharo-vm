@@ -5022,6 +5022,26 @@ VMPrimitiveTest >> testPrimitiveSmallFloatSubtractPopsOperands [
 	self assert: (interpreter stackTop) equals: (memory integerObjectOf: 42).
 ]
 
+{ #category : 'tests - primitiveStoreIntoBytes' }
+VMPrimitiveTest >> testPrimitiveStoreFloat32IntoBytesFailsIfObjectIsImmutable [
+
+	| class array |
+	self installFloatClass.
+
+	class := self newClassInOldSpaceWithSlots: 0 instSpec: memory firstByteFormat.
+	array := memory instantiateClass: class indexableSize: 4.
+	memory setIsImmutableOf: array to: true.
+
+	interpreter push: array.
+	interpreter push: (memory integerObjectOf: 0).
+	interpreter push: (memory floatObjectOf: 42.0).
+	interpreter primitiveStoreFloat32IntoBytes.
+
+	self assert: interpreter failed.
+	self assert: interpreter primFailCode equals: PrimErrNoModification.
+	self assert: (memory fetchLong32: 0 ofObject: array) equals: 0
+]
+
 { #category : 'tests - primitiveFloat64' }
 VMPrimitiveTest >> testPrimitiveStoreFloat64FromBytesNegativeIndex [
 
@@ -5062,6 +5082,26 @@ VMPrimitiveTest >> testPrimitiveStoreFloat64FromBytesOverflowIndex [
 	"Stack keep as start"
 	interpreter pop: 3.
 	self assert: interpreter stackTop equals: 42
+]
+
+{ #category : 'tests - primitiveFloat64' }
+VMPrimitiveTest >> testPrimitiveStoreFloat64IntoBytesFailsIfObjectIsImmutable [
+
+	| class array |
+	self installFloatClass.
+
+	class := self newClassInOldSpaceWithSlots: 0 instSpec: memory firstByteFormat.
+	array := memory instantiateClass: class indexableSize: 8.
+	memory setIsImmutableOf: array to: true.
+
+	interpreter push: array.
+	interpreter push: (memory integerObjectOf: 0).
+	interpreter push: (memory floatObjectOf: 42.0).
+	interpreter primitiveStoreFloat64IntoBytes.
+
+	self assert: interpreter failed.
+	self assert: interpreter primFailCode equals: PrimErrNoModification.
+	self assert: (memory fetchLong64: 0 ofObject: array) equals: 0
 ]
 
 { #category : 'tests - primitiveFloat64' }
@@ -5157,6 +5197,24 @@ VMPrimitiveTest >> testPrimitiveStoreFloat64IntoBytesForSecondSlotArrays [
 	self deny: interpreter failed.
 	self assert: (memory fetchFloat64: 1 ofObject: array) equals: 42.0.
 
+]
+
+{ #category : 'tests - primitiveStoreIntoBytes' }
+VMPrimitiveTest >> testPrimitiveStoreUInt8IntoBytesFailsIfObjectIsImmutable [
+
+	| class array |
+	class := self newClassInOldSpaceWithSlots: 0 instSpec: memory firstByteFormat.
+	array := memory instantiateClass: class indexableSize: 4.
+	memory setIsImmutableOf: array to: true.
+
+	interpreter push: array.
+	interpreter push: (memory integerObjectOf: 0).
+	interpreter push: (memory integerObjectOf: 42).
+	interpreter primitiveStoreUInt8IntoBytes.
+
+	self assert: interpreter failed.
+	self assert: interpreter primFailCode equals: PrimErrNoModification.
+	self assert: (memory fetchByte: 0 ofObject: array) equals: 0
 ]
 
 { #category : 'tests - primitiveAtPut' }
