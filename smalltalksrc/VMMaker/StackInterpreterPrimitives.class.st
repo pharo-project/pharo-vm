@@ -2950,6 +2950,8 @@ StackInterpreterPrimitives >> primitiveStoreBoolean8IntoBytes [
 	index := objectMemory integerValueOf: index.
 	bytes := objectMemory firstBytePointerOfDataObject: rcvr.
 	bytes == 0 ifTrue: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+	(objectMemory isObjImmutable: rcvr) ifTrue: [
+		^ self primitiveFailFor: PrimErrNoModification ].
 	
 	valueObject = objectMemory trueObject ifTrue: [
 		value := 1
@@ -3012,6 +3014,8 @@ StackInterpreterPrimitives >> primitiveStoreChar16IntoBytes [
 	value := objectMemory characterValueOf: valueObject.
 	bytes := objectMemory firstBytePointerOfDataObject: rcvr.
 	bytes == 0 ifTrue: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+	(objectMemory isObjImmutable: rcvr) ifTrue: [
+		^ self primitiveFailFor: PrimErrNoModification ].
 
 	byteSize := objectMemory numBytesOf: rcvr.
 	(index < 0 or: [index >= (byteSize - 1) or: [byteSize < 2]]) ifTrue:
@@ -3060,6 +3064,8 @@ StackInterpreterPrimitives >> primitiveStoreChar32IntoBytes [
 	value := self characterValueOf: valueObject.
 	bytes := objectMemory firstBytePointerOfDataObject: rcvr.
 	bytes == 0 ifTrue: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+	(objectMemory isObjImmutable: rcvr) ifTrue: [
+		^ self primitiveFailFor: PrimErrNoModification ].
 
 	byteSize := objectMemory numBytesOf: rcvr.
 	(index < 0 or: [index >= (byteSize - 3) or: [byteSize < 4]]) ifTrue:
@@ -3108,6 +3114,8 @@ StackInterpreterPrimitives >> primitiveStoreChar8IntoBytes [
 	value := objectMemory characterValueOf: valueObject.
 	bytes := objectMemory firstBytePointerOfDataObject: rcvr.
 	bytes == 0 ifTrue: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+	(objectMemory isObjImmutable: rcvr) ifTrue: [
+		^ self primitiveFailFor: PrimErrNoModification ].
 
 	byteSize := objectMemory numBytesOf: rcvr.
 	(index < 0 or: [index >= byteSize]) ifTrue:
@@ -3157,6 +3165,8 @@ StackInterpreterPrimitives >> primitiveStoreFloat32IntoBytes [
 	value := objectMemory floatValueOf: valueObject.
 	bytes := objectMemory firstBytePointerOfDataObject: rcvr.
 	bytes == 0 ifTrue: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+	(objectMemory isObjImmutable: rcvr) ifTrue: [
+		^ self primitiveFailFor: PrimErrNoModification ].
 
 	byteSize := objectMemory numBytesOf: rcvr.
 	(index < 0 or: [index >= (byteSize - 3) or: [byteSize < 4]]) ifTrue:
@@ -3207,6 +3217,8 @@ StackInterpreterPrimitives >> primitiveStoreFloat64IntoBytes [
 	value := objectMemory floatValueOf: valueObject.
 	bytes := objectMemory firstBytePointerOfDataObject: rcvr.
 	bytes == 0 ifTrue: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+	(objectMemory isObjImmutable: rcvr) ifTrue: [
+		^ self primitiveFailFor: PrimErrNoModification ].
 
 	byteSize := objectMemory numBytesOf: rcvr.
 	(index < 0 or: [index >= (byteSize - 7) or: [byteSize < 8]]) ifTrue:
@@ -3256,6 +3268,8 @@ StackInterpreterPrimitives >> primitiveStoreInt16IntoBytes [
 	value := objectMemory integerValueOf: valueObject.
 	bytes := objectMemory firstBytePointerOfDataObject: rcvr.
 	bytes == 0 ifTrue: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+	(objectMemory isObjImmutable: rcvr) ifTrue: [
+		^ self primitiveFailFor: PrimErrNoModification ].
 
 	byteSize := objectMemory numBytesOf: rcvr.
 	(index < 0 or: [index >= (byteSize - 1) or: [byteSize < 2]]) ifTrue:
@@ -3306,6 +3320,8 @@ StackInterpreterPrimitives >> primitiveStoreInt32IntoBytes [
 
 	bytes := objectMemory firstBytePointerOfDataObject: rcvr.
 	bytes == 0 ifTrue: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+	(objectMemory isObjImmutable: rcvr) ifTrue: [
+		^ self primitiveFailFor: PrimErrNoModification ].
 
 	byteSize := objectMemory numBytesOf: rcvr.
 	(index < 0 or: [index >= (byteSize - 3) or: [byteSize < 4]]) ifTrue:
@@ -3358,6 +3374,8 @@ StackInterpreterPrimitives >> primitiveStoreInt64IntoBytes [
 	
 	bytes := objectMemory firstBytePointerOfDataObject: rcvr.
 	bytes == 0 ifTrue: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+	(objectMemory isObjImmutable: rcvr) ifTrue: [
+		^ self primitiveFailFor: PrimErrNoModification ].
 
 	byteSize := objectMemory numBytesOf: rcvr.
 	(index < 0 or: [index >= (byteSize - 7) or: [byteSize < 8]]) ifTrue:
@@ -3408,6 +3426,8 @@ StackInterpreterPrimitives >> primitiveStoreInt8IntoBytes [
 	value := objectMemory integerValueOf: valueObject.
 	bytes := objectMemory firstBytePointerOfDataObject: rcvr.
 	bytes == 0 ifTrue: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+	(objectMemory isObjImmutable: rcvr) ifTrue: [
+		^ self primitiveFailFor: PrimErrNoModification ].
 
 	byteSize := objectMemory numBytesOf: rcvr.
 	(index < 0 or: [index >= byteSize]) ifTrue:
@@ -3458,6 +3478,8 @@ StackInterpreterPrimitives >> primitiveStorePointerIntoBytes [
 
 	bytes := objectMemory firstBytePointerOfDataObject: rcvr.
 	bytes == 0 ifTrue: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+	(objectMemory isObjImmutable: rcvr) ifTrue: [
+		^ self primitiveFailFor: PrimErrNoModification ].
 
 	byteSize := objectMemory numBytesOf: rcvr.
 	(index < 0 or: [index >= (byteSize - (BytesPerWord  - 1)) or: [byteSize < BytesPerWord]]) ifTrue:
@@ -3545,6 +3567,8 @@ StackInterpreterPrimitives >> primitiveStoreUInt16IntoBytes [
 
 	bytes := objectMemory firstBytePointerOfDataObject: rcvr.
 	bytes == 0 ifTrue: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+	(objectMemory isObjImmutable: rcvr) ifTrue: [
+		^ self primitiveFailFor: PrimErrNoModification ].
 
 	byteSize := objectMemory numBytesOf: rcvr.
 	(index < 0 or: [index >= (byteSize - 1) or: [byteSize < 2]]) ifTrue:
@@ -3597,6 +3621,8 @@ StackInterpreterPrimitives >> primitiveStoreUInt32IntoBytes [
 	
 	bytes := objectMemory firstBytePointerOfDataObject: rcvr.
 	bytes == 0 ifTrue: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+	(objectMemory isObjImmutable: rcvr) ifTrue: [
+		^ self primitiveFailFor: PrimErrNoModification ].
 
 	byteSize := objectMemory numBytesOf: rcvr.
 	(index < 0 or: [index >= (byteSize - 3) or: [byteSize < 4]]) ifTrue:
@@ -3649,6 +3675,8 @@ StackInterpreterPrimitives >> primitiveStoreUInt64IntoBytes [
 	
 	bytes := objectMemory firstBytePointerOfDataObject: rcvr.
 	bytes == 0 ifTrue: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+	(objectMemory isObjImmutable: rcvr) ifTrue: [
+		^ self primitiveFailFor: PrimErrNoModification ].
 
 	byteSize := objectMemory numBytesOf: rcvr.
 	(index < 0 or: [index >= (byteSize - 7) or: [byteSize < 8]]) ifTrue:
@@ -3701,6 +3729,8 @@ StackInterpreterPrimitives >> primitiveStoreUInt8IntoBytes [
 
 	bytes := objectMemory firstBytePointerOfDataObject: rcvr.
 	bytes == 0 ifTrue: [ ^ self primitiveFailFor: PrimErrBadArgument ].
+	(objectMemory isObjImmutable: rcvr) ifTrue: [
+		^ self primitiveFailFor: PrimErrNoModification ].
 
 	byteSize := objectMemory numBytesOf: rcvr.
 	(index < 0 or: [index >= byteSize]) ifTrue:
