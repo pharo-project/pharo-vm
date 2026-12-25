@@ -139,25 +139,45 @@ FloatArrayPlugin >> primitiveDivScalar [
 { #category : 'arithmetic primitives' }
 FloatArrayPlugin >> primitiveDotProduct [
 	"Primitive. Compute the dot product of the receiver and the argument.
-	The dot product is defined as the sum of the products of the individual elements."
+	The dot product is defined as the sum of the products of the individual elements.
+	With a single sum, each addition waits for the previous one, and a C compiler may not reorder additions of floats.
+	With eight sums, the additions do not wait for each other. The elements after the last block of eight are added one by one."
+
 	<export: true>
-	| rcvr arg rcvrPtr argPtr length result |
 	<var: #result type: #double>
+	<var: #sum0 type: #double>
+	<var: #sum1 type: #double>
+	<var: #sum2 type: #double>
+	<var: #sum3 type: #double>
+	<var: #sum4 type: #double>
+	<var: #sum5 type: #double>
+	<var: #sum6 type: #double>
+	<var: #sum7 type: #double>
 	<var: #rcvrPtr type: #'float *'>
 	<var: #argPtr type: #'float *'>
+	| rcvr arg rcvrPtr argPtr length blocksLength result sum0 sum1 sum2 sum3 sum4 sum5 sum6 sum7 |
 	arg := interpreterProxy stackValue: 0.
 	rcvr := interpreterProxy stackValue: 1.
-	((interpreterProxy isWords: arg)
-	 and: [(interpreterProxy isWords: rcvr)
-	 and: [(length := interpreterProxy stSizeOf: arg) = (interpreterProxy stSizeOf: rcvr)]]) ifFalse:
-		[^interpreterProxy primitiveFail].
+	((interpreterProxy isWords: arg) and: [ (interpreterProxy isWords: rcvr) and: [ (length := interpreterProxy stSizeOf: arg) = (interpreterProxy stSizeOf: rcvr) ] ]) ifFalse: [
+		^ interpreterProxy primitiveFail ].
 	rcvrPtr := self cCoerce: (interpreterProxy firstIndexableField: rcvr) to: #'float *'.
 	argPtr := self cCoerce: (interpreterProxy firstIndexableField: arg) to: #'float *'.
 	result := 0.0.
-	0 to: length-1 do:[:i|
-		result := result + ((self cCoerce: (rcvrPtr at: i) to: #double) * (self cCoerce: (argPtr at: i) to: #double)).
-	].
-	interpreterProxy methodReturnFloat: result. "Return result"
+	blocksLength := length - (length bitAnd: 7).
+	blocksLength > 0 ifTrue: [
+			sum0 := sum1 := sum2 := sum3 := sum4 := sum5 := sum6 := sum7 := 0.0.
+			0 to: blocksLength - 1 by: 8 do: [ :i |
+					sum0 := sum0 + ((self cCoerce: (rcvrPtr at: i) to: #double) * (self cCoerce: (argPtr at: i) to: #double)).
+					sum1 := sum1 + ((self cCoerce: (rcvrPtr at: i + 1) to: #double) * (self cCoerce: (argPtr at: i + 1) to: #double)).
+					sum2 := sum2 + ((self cCoerce: (rcvrPtr at: i + 2) to: #double) * (self cCoerce: (argPtr at: i + 2) to: #double)).
+					sum3 := sum3 + ((self cCoerce: (rcvrPtr at: i + 3) to: #double) * (self cCoerce: (argPtr at: i + 3) to: #double)).
+					sum4 := sum4 + ((self cCoerce: (rcvrPtr at: i + 4) to: #double) * (self cCoerce: (argPtr at: i + 4) to: #double)).
+					sum5 := sum5 + ((self cCoerce: (rcvrPtr at: i + 5) to: #double) * (self cCoerce: (argPtr at: i + 5) to: #double)).
+					sum6 := sum6 + ((self cCoerce: (rcvrPtr at: i + 6) to: #double) * (self cCoerce: (argPtr at: i + 6) to: #double)).
+					sum7 := sum7 + ((self cCoerce: (rcvrPtr at: i + 7) to: #double) * (self cCoerce: (argPtr at: i + 7) to: #double)) ].
+			result := sum0 + sum4 + (sum2 + sum6) + (sum1 + sum5 + (sum3 + sum7)) ].
+	blocksLength to: length - 1 do: [ :i | result := result + ((self cCoerce: (rcvrPtr at: i) to: #double) * (self cCoerce: (argPtr at: i) to: #double)) ].
+	interpreterProxy methodReturnFloat: result
 ]
 
 { #category : 'access primitives' }
@@ -330,20 +350,40 @@ FloatArrayPlugin >> primitiveSubScalar [
 
 { #category : 'arithmetic primitives' }
 FloatArrayPlugin >> primitiveSum [
-	"Primitive. Answer the sum of each float in the receiver, a FloatArray."
+	"Primitive. Answer the sum of each float in the receiver, a FloatArray.
+	See primitiveDotProduct for the reason of the eight sums."
+
 	<export: true>
-	| rcvr rcvrPtr length sum |
 	<var: #sum type: #double>
+	<var: #sum0 type: #double>
+	<var: #sum1 type: #double>
+	<var: #sum2 type: #double>
+	<var: #sum3 type: #double>
+	<var: #sum4 type: #double>
+	<var: #sum5 type: #double>
+	<var: #sum6 type: #double>
+	<var: #sum7 type: #double>
 	<var: #rcvrPtr type: #'float *'>
+	| rcvr rcvrPtr length blocksLength sum sum0 sum1 sum2 sum3 sum4 sum5 sum6 sum7 |
 	rcvr := interpreterProxy stackValue: 0.
-	(interpreterProxy isWords: rcvr) ifFalse:
-		[^interpreterProxy primitiveFail].
+	(interpreterProxy isWords: rcvr) ifFalse: [ ^ interpreterProxy primitiveFail ].
 	length := interpreterProxy stSizeOf: rcvr.
 	rcvrPtr := self cCoerce: (interpreterProxy firstIndexableField: rcvr) to: #'float *'.
 	sum := 0.0.
-	0 to: length-1 do:[:i|
-		sum := sum + (self cCoerce: (rcvrPtr at: i) to: #double).
-	].
+	blocksLength := length - (length bitAnd: 7).
+	blocksLength > 0 ifTrue: [
+			sum0 := sum1 := sum2 := sum3 := sum4 := sum5 := sum6 := sum7 := 0.0.
+			0 to: blocksLength - 1 by: 8 do: [ :i |
+					sum0 := sum0 + (self cCoerce: (rcvrPtr at: i) to: #double).
+					sum1 := sum1 + (self cCoerce: (rcvrPtr at: i + 1) to: #double).
+					sum2 := sum2 + (self cCoerce: (rcvrPtr at: i + 2) to: #double).
+					sum3 := sum3 + (self cCoerce: (rcvrPtr at: i + 3) to: #double).
+					sum4 := sum4 + (self cCoerce: (rcvrPtr at: i + 4) to: #double).
+					sum5 := sum5 + (self cCoerce: (rcvrPtr at: i + 5) to: #double).
+					sum6 := sum6 + (self cCoerce: (rcvrPtr at: i + 6) to: #double).
+					sum7 := sum7 + (self cCoerce: (rcvrPtr at: i + 7) to: #double) ].
+			sum := sum0 + sum4 + (sum2 + sum6) + (sum1 + sum5 + (sum3 + sum7)) ].
+	blocksLength to: length - 1 do: [ :i | sum := sum + (self cCoerce: (rcvrPtr at: i) to: #double) ].
 	interpreterProxy methodReturnFloat: sum
 ]
 
