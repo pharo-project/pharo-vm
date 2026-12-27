@@ -854,6 +854,21 @@ sqInt sqSocketConnectionStatus(SocketPtr s)
 
 
 
+static void startListening(SocketPtr s, sqInt backlogSize)
+{
+  if (listen(SOCKET(s), backlogSize) < 0)
+    {
+      PSP(s)->sockError= getLastSocketError();
+      success(false);
+      return;
+    }
+
+  PSP(s)->multiListen= (backlogSize > 1);
+  SOCKETSTATE(s)= WaitingForConnection;
+  aioEnable(SOCKET(s), PSP(s), 0);
+  aioHandle(SOCKET(s), acceptHandler, AIO_RX); /* R => accept() */
+}
+
 /* TCP => start listening for incoming connections.
  * UDP => associate the local port number with the socket.
  */
@@ -876,25 +891,20 @@ void sqSocketListenOnPortBacklogSizeInterface(SocketPtr s, sqInt port, sqInt bac
       return;
     }
 
-  PSP(s)->multiListen= (backlogSize > 1);
   logTrace("listenOnPortBacklogSize(%d, %ld)\n", SOCKET(s), backlogSize);
   memset(&saddr, 0, sizeof(saddr));
   saddr.sin_family= AF_INET;
   saddr.sin_port= htons((short)port);
   saddr.sin_addr.s_addr= htonl(addr);
-  bind(SOCKET(s), (struct sockaddr*) &saddr, sizeof(saddr));
+  if (bind(SOCKET(s), (struct sockaddr*) &saddr, sizeof(saddr)) < 0)
+    {
+      PSP(s)->sockError= getLastSocketError();
+      success(false);
+      return;
+    }
+
   if (TCPSocketType == s->socketType)
-    {
-      /* --- TCP --- */
-      listen(SOCKET(s), backlogSize);
-      SOCKETSTATE(s)= WaitingForConnection;
-      aioEnable(SOCKET(s), PSP(s), 0);
-      aioHandle(SOCKET(s), acceptHandler, AIO_RX); /* R => accept() */
-    }
-  else
-    {
-      /* --- UDP/RAW --- */
-    }
+    startListening(s, backlogSize);
 }
 
 void sqSocketListenOnPortBacklogSize(SocketPtr s, sqInt port, sqInt backlogSize)
@@ -2287,17 +2297,10 @@ void sqSocketListenBacklog(SocketPtr s, sqInt backlogSize)
   if ((backlogSize > 1) && (s->socketType != TCPSocketType))
     goto fail;
 
-  PSP(s)->multiListen= (backlogSize > 1);
-
   logTrace( "listenBacklog(%d, %ld)\n", SOCKET(s), backlogSize);
 
   if (TCPSocketType == s->socketType)
-    {
-      listen(SOCKET(s), backlogSize);	/* acceptHandler catches errors */
-      SOCKETSTATE(s)= WaitingForConnection;
-      aioEnable(SOCKET(s), PSP(s), 0);
-      aioHandle(SOCKET(s), acceptHandler, AIO_RX); /* R => accept() */
-    }
+    startListening(s, backlogSize);
 
   return;
 
