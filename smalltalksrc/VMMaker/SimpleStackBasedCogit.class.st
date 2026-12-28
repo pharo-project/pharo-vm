@@ -338,7 +338,7 @@ SimpleStackBasedCogit >> compileFullBlockFramelessEntry: numCopied [
 			sourceReg: ReceiverResultReg
 				destReg: Arg0Reg.
 	objectRepresentation
-		genEnsureOopInRegNotForwarded: Arg0Reg scratchReg: TempReg updatingSlot: FullClosureReceiverIndex in: ReceiverResultReg.
+		genEnsureOopInRegNotForwarded: Arg0Reg scratchReg: TempReg updatingSlot: FullClosureReceiverIndex in: ReceiverResultReg inFrame: false.
 	self MoveR: Arg0Reg R: ReceiverResultReg.
 ]
 
@@ -384,7 +384,7 @@ SimpleStackBasedCogit >> compileFullBlockMethodFrameBuild: numCopied [
 			sourceReg: ClassReg
 				destReg: Arg0Reg.
 	objectRepresentation
-		genEnsureOopInRegNotForwarded: Arg0Reg scratchReg: TempReg updatingSlot: FullClosureReceiverIndex in: ReceiverResultReg.
+		genEnsureOopInRegNotForwarded: Arg0Reg scratchReg: TempReg updatingSlot: FullClosureReceiverIndex in: ReceiverResultReg inFrame: true.
 	self MoveR: Arg0Reg R: ReceiverResultReg.
 
 	self PushR: ReceiverResultReg. "closure receiver"

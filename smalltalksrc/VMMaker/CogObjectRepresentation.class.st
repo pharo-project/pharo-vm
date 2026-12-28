@@ -331,7 +331,7 @@ CogObjectRepresentation >> genEnsureOopInRegNotForwarded: reg scratchReg: scratc
 ]
 
 { #category : 'compile abstract instructions' }
-CogObjectRepresentation >> genEnsureOopInRegNotForwarded: reg scratchReg: scratch updatingSlot: index in: objReg [
+CogObjectRepresentation >> genEnsureOopInRegNotForwarded: reg scratchReg: scratch updatingSlot: index in: objReg inFrame: inFrame [
 	"Make sure that the oop in reg is not forwarded, updating the slot in objReg with the value."
 	<inline: true>
 	self flag: 'not safe unless there''s also a store check!!'.
