@@ -274,6 +274,12 @@ CogObjectRepresentationForSpur >> ceSmallActiveContextInMethodTrampoline: anInte
 ]
 
 { #category : 'accessing' }
+CogObjectRepresentationForSpur >> ceStoreCheckContextReceiverTrampoline: anAddress [
+	<doNotGenerate>
+	ceStoreCheckContextReceiverTrampoline := anAddress
+]
+
+{ #category : 'accessing' }
 CogObjectRepresentationForSpur >> ceStoreCheckTrampoline [
 	
 	^ ceStoreCheckTrampoline 
@@ -610,8 +616,9 @@ CogObjectRepresentationForSpur >> genEnsureOopInRegNotForwarded: reg scratchReg:
 ]
 
 { #category : 'compile abstract instructions' }
-CogObjectRepresentationForSpur >> genEnsureOopInRegNotForwarded: reg scratchReg: scratch updatingSlot: index in: objReg [
-	"Make sure that the oop in reg is not forwarded, updating the slot in objReg with the value."
+CogObjectRepresentationForSpur >> genEnsureOopInRegNotForwarded: reg scratchReg: scratch updatingSlot: index in: objReg inFrame: inFrame [
+	"Make sure that the oop in reg is not forwarded, updating the slot in objReg with the value.
+	 Without a frame the link register still holds the return address, so save it around the call."
 	| loop imm ok |
 	<var: #ok type: #'AbstractInstruction *'>
 	<var: #imm type: #'AbstractInstruction *'>
@@ -639,7 +646,9 @@ CogObjectRepresentationForSpur >> genEnsureOopInRegNotForwarded: reg scratchReg:
 
 	"Check that we're meeting the contract of ceStoreCheckContextReceiverTrampoline."
 	self assert: (reg = Arg0Reg and: [scratch = TempReg and: [objReg = ReceiverResultReg]]).
-	cogit CallRT: ceStoreCheckContextReceiverTrampoline.
+	cogit
+		evaluateTrampolineCallBlock: [cogit CallRT: ceStoreCheckContextReceiverTrampoline]
+		protectLinkRegIfNot: inFrame.
 
 	cogit Jump: loop.
 	ok jmpTarget: (imm jmpTarget: cogit Label).

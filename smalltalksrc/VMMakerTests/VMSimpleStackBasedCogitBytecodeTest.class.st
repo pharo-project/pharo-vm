@@ -138,6 +138,37 @@ VMSimpleStackBasedCogitBytecodeTest >> testExtendedPushPushesVariableType: type 
 	self assert: self popAddress equals: memory falseObject
 ]
 
+{ #category : 'tests - blocks' }
+VMSimpleStackBasedCogitBytecodeTest >> testFramelessBlockWithForwardedReceiverReturnsToCaller [
+	"The block is [ a ], where a is the first instance variable of the receiver.
+	The entry of the block follows the forwarder, and calls a trampoline to do it."
+
+	| receiver newReceiver closure stackPointerBeforeCall |
+	cogit objectRepresentation ceStoreCheckContextReceiverTrampoline:
+		(self compileTrampoline: [ cogit RetN: 0 ] named: #ceStoreCheckContextReceiverTrampoline).
+
+	receiver := self newObjectWithSlots: 1.
+	newReceiver := self newObjectWithSlots: 1.
+	memory storePointer: 0 ofObject: newReceiver withValue: memory falseObject.
+	closure := self newObjectWithSlots: FullClosureFirstCopiedValueIndex.
+	memory storePointer: FullClosureReceiverIndex ofObject: closure withValue: receiver.
+	memory forward: receiver to: newReceiver.
+
+	stackPointerBeforeCall := self stackPointerRegisterValue.
+	self createFramelessCallFrom: callerAddress receiver: closure arguments: #(  ).
+	cogit inBlock: InFullBlock.
+	cogit byte0: 0. "push the first instance variable"
+	self compile: [
+		cogit compileFullBlockFramelessEntry: 0.
+		cogit genPushReceiverVariableBytecode.
+		cogit genReturnTopFromBlock ].
+	self runUntilReturn.
+
+	self assert: machineSimulator instructionPointerRegisterValue equals: callerAddress.
+	self assert: self returnValue equals: memory falseObject.
+	self assert: self stackPointerRegisterValue equals: stackPointerBeforeCall
+]
+
 { #category : 'tests - jumps' }
 VMSimpleStackBasedCogitBytecodeTest >> testJumpForwardJumpsOverAnInstruction [
 
