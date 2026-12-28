@@ -274,6 +274,12 @@ CogObjectRepresentationForSpur >> ceSmallActiveContextInMethodTrampoline: anInte
 ]
 
 { #category : 'accessing' }
+CogObjectRepresentationForSpur >> ceStoreCheckContextReceiverTrampoline: anAddress [
+	<doNotGenerate>
+	ceStoreCheckContextReceiverTrampoline := anAddress
+]
+
+{ #category : 'accessing' }
 CogObjectRepresentationForSpur >> ceStoreCheckTrampoline [
 	
 	^ ceStoreCheckTrampoline 
