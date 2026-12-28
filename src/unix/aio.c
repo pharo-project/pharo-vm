@@ -90,8 +90,15 @@ void heartbeat_poll_enter(long microSeconds);
 void heartbeat_poll_exit(long microSeconds);
 static int aio_handle_events(long microSeconds);
 
-Semaphore* interruptFIFOMutex;
-int pendingInterruption;
+/*
+ * aioInterruptPoll() is called from signal handlers (e.g., for SIGCHLD), and also from other threads.
+ * A handler can interrupt the poll at any point, so nothing here may wait for a lock.
+ *
+ * No wake-up is lost because both sides write their own flag, and only then read the flag of the other:
+ *  - aioInterruptPoll() sets pendingInterruption, then reads isPooling to know if it has to write to the pipe.
+ *  - aioPoll() sets isPooling, then reads pendingInterruption to know if it can sleep.
+ */
+volatile int pendingInterruption;
 int aio_in_sleep = 0;
 int aio_request_interrupt = 0;
 
@@ -109,8 +116,6 @@ void
 aioInit(void)
 {
 	int arg;
-	
-	interruptFIFOMutex = platform_semaphore_new(1);
 
 	if (pipe(signal_pipe_fd) != 0) {
 		logErrorFromErrno("pipe");
@@ -154,7 +159,6 @@ volatile int aio_responses = 0;
 
 /*
  * I Try to clear all the data available in the pipe, so it does not passes the limit of data.
- * Do not call me outside the mutex area of interruptFIFOMutex.
  */
 void
 aio_flush_pipe(sqInt fd){
@@ -162,49 +166,34 @@ aio_flush_pipe(sqInt fd){
 	int bytesRead;
 	char buf[1024];
 
-	interruptFIFOMutex->wait(interruptFIFOMutex);
-	if(pendingInterruption){
-		pendingInterruption = false;
-	}
-
 	do {
 		bytesRead = read(fd, &buf, 1024);
 
 		if(bytesRead == -1){
 
 			if(errno == EAGAIN || errno == EWOULDBLOCK){
-				interruptFIFOMutex->signal(interruptFIFOMutex);
 				return;
 			}
 
 			logErrorFromErrno("pipe - read");
-
-			interruptFIFOMutex->signal(interruptFIFOMutex);
 			return;
 		}
 
 	} while(bytesRead > 0);
-
-	interruptFIFOMutex->signal(interruptFIFOMutex);
 }
 
 long
 aioPoll(long microSeconds){
 	long timeout;
 
-	interruptFIFOMutex->wait(interruptFIFOMutex);
+	isPooling = 1;
+	sqLowLevelMFence();
 
 	if(pendingInterruption || isPendingSemaphores()){
 		timeout = 0;
 	}else{
 		timeout = microSeconds;
 	}
-
-	if(pendingInterruption){
-		pendingInterruption = false;
-	}
-
-	interruptFIFOMutex->signal(interruptFIFOMutex);
 
 	return aio_handle_events(timeout);
 }
@@ -294,9 +283,6 @@ aio_handle_events(long microSecondsTimeout){
 	//I notify the heartbeat of a pause
 	heartbeat_poll_enter(microSecondsTimeout);
 
-	sqLowLevelMFence();
-	isPooling = 1;
-
 	epollDescriptor = fillEPollDescriptor();
 		
 	epollReturn = epoll_wait(epollDescriptor, incomingEvents, INCOMING_EVENTS_SIZE, milliSecondsTimeout);
@@ -309,9 +295,7 @@ aio_handle_events(long microSecondsTimeout){
 	sqLowLevelMFence();
 	isPooling = 0;
 
-	interruptFIFOMutex->wait(interruptFIFOMutex);
 	pendingInterruption = false;
-	interruptFIFOMutex->signal(interruptFIFOMutex);
 
 	//I notify the heartbeat of the end of the pause
 	heartbeat_poll_exit(microSecondsTimeout);
@@ -367,6 +351,7 @@ void
 aioInterruptPoll(){
 	int n;
 
+	pendingInterruption = true;
 	sqLowLevelMFence();
 
 	if(isPooling){
@@ -376,10 +361,6 @@ aioInterruptPoll(){
 		}
 		fsync(signal_pipe_fd[1]);
 	}
-
-	interruptFIFOMutex->wait(interruptFIFOMutex);
-	pendingInterruption = true;
-	interruptFIFOMutex->signal(interruptFIFOMutex);
 }
 
 void 

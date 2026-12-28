@@ -100,9 +100,13 @@ static int aio_handle_events(struct kevent* changes, int numberOfChanges, long m
 int isPendingSemaphores();
 
 /*
- * The access to the pendingInterruption variable is done through the use of a mutex
+ * aioInterruptPoll() is called from signal handlers (e.g., for SIGCHLD), and also from other threads.
+ * A handler can interrupt the poll at any point, so nothing here may wait for a lock.
+ *
+ * No wake-up is lost because both sides write their own flag, and only then read the flag of the other:
+ *  - aioInterruptPoll() sets pendingInterruption, then reads isPooling to know if it has to trigger the event.
+ *  - aioPoll() sets isPooling, then reads pendingInterruption to know if it can sleep.
  */
-Semaphore * interruptFIFOMutex;
 volatile int pendingInterruption = 0;
 volatile int isPooling = 0;
 
@@ -119,9 +123,6 @@ aioInit(void){
 	if((kqueueDescriptor = kqueue()) < 0) {
 		logErrorFromErrno("kqueue");
 	}
-
-
-	interruptFIFOMutex = platform_semaphore_new(1);
 
 	EV_SET(&userEvent, INTERRUPT_EVENT_ID, EVFILT_USER, EV_ADD | EV_CLEAR, 0, 0, NULL);
 	kevent(kqueueDescriptor, &userEvent, 1, NULL, 0, NULL);
@@ -146,9 +147,6 @@ aio_handle_events(struct kevent* changes, int numberOfChanges, long microSeconds
 	//I notify the heartbeat of a pause
 	heartbeat_poll_enter(microSecondsTimeout);
 
-	sqLowLevelMFence();
-	isPooling = 1;
-
 	timeout.tv_nsec = (microSecondsTimeout % 1000000) * 1000;
 	timeout.tv_sec = microSecondsTimeout / 1000000;
 	keventReturn = kevent(kqueueDescriptor, changes, numberOfChanges, incomingEvents, INCOMING_EVENTS_SIZE, &timeout);
@@ -156,9 +154,7 @@ aio_handle_events(struct kevent* changes, int numberOfChanges, long microSeconds
 	sqLowLevelMFence();
 	isPooling = 0;
 
-	interruptFIFOMutex->wait(interruptFIFOMutex);
 	pendingInterruption = false;
-	interruptFIFOMutex->signal(interruptFIFOMutex);
 
 	//I notify the heartbeat of the end of the pause
 	heartbeat_poll_exit(microSecondsTimeout);
@@ -263,20 +259,14 @@ aioPoll(long microSeconds){
 
 	long timeout;
 
-	interruptFIFOMutex->wait(interruptFIFOMutex);
+	isPooling = 1;
+	sqLowLevelMFence();
 
 	if(pendingInterruption || isPendingSemaphores()){
 		timeout = 0;
 	}else{
 		timeout = microSeconds;
 	}
-
-	if(pendingInterruption){
-		pendingInterruption = false;
-	}
-
-	interruptFIFOMutex->signal(interruptFIFOMutex);
-
 
 	return aio_handle_events(NULL, 0, timeout);
 }
@@ -289,15 +279,13 @@ EXPORT(void)
 aioInterruptPoll(){
 	struct kevent userEvent;
 
+	pendingInterruption = true;
 	sqLowLevelMFence();
+
 	if(isPooling){
 		EV_SET(&userEvent, INTERRUPT_EVENT_ID, EVFILT_USER, 0, NOTE_TRIGGER, 0, NULL);
 		kevent(kqueueDescriptor, &userEvent, 1, NULL, 0, NULL);
 	}
-
-	interruptFIFOMutex->wait(interruptFIFOMutex);
-	pendingInterruption = true;
-	interruptFIFOMutex->signal(interruptFIFOMutex);
 }
 
 /*
