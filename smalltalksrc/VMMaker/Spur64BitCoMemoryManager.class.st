@@ -144,7 +144,7 @@ Spur64BitCoMemoryManager >> isForwardedClassIndex: maybeClassIndex [
 	"A lenient tester of forwarded class indices for inline cache management in the Cogit."
 	<api>
 	| classTablePage entry |
-	maybeClassIndex asUnsignedInteger >= self classTableRootSlots ifTrue:
+	maybeClassIndex asUnsignedInteger > self classIndexMask ifTrue:
 		[^false].
 	classTablePage := self fetchPointer: maybeClassIndex >> self classTableMajorIndexShift
 							ofObject: hiddenRootsObj.

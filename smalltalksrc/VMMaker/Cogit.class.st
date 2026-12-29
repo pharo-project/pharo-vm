@@ -11708,7 +11708,7 @@ Cogit >> unlinkIfFreeOrLinkedSend: annotation pc: mcpc of: theSelector [
 Cogit >> unlinkIfInvalidClassSend: annotation pc: mcpc ignored: superfluity [
 	
 	<var: #mcpc type: #'char *'>
-	| entryPoint |
+	| entryPoint tag |
 
 	(self isPureSendAnnotation: annotation) ifTrue:
 		[entryPoint := backEnd callTargetFromReturnAddress: mcpc asInteger.
@@ -11718,7 +11718,10 @@ Cogit >> unlinkIfInvalidClassSend: annotation pc: mcpc ignored: superfluity [
 				[:targetMethod :sendTable|
 				 ((self annotationIsForUncheckedEntryPoint: annotation)
 				  or: [targetMethod cmType = CMMegamorphicIC]) ifFalse:
-					[(objectMemory isValidClassTag: (backEnd inlineCacheTagAt: mcpc asInteger)) ifFalse:
+					["The forwarder of a becommed class keeps its hash, so it is still a valid class tag."
+					 tag := backEnd inlineCacheTagAt: mcpc asInteger.
+					 ((objectMemory isValidClassTag: tag)
+					  and: [(objectMemory isForwardedClassIndex: tag) not]) ifFalse:
 						[self unlinkSendAt: mcpc targetMethod: targetMethod sendTable: sendTable]]]]].
 
 	^0 "keep scanning"
