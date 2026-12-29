@@ -28,14 +28,20 @@ VMUnlinkBecommedClassSendsTest >> assertBecomeUnlinksTheSendLinkedToAClassAtInde
 
 { #category : 'helpers' }
 VMUnlinkBecommedClassSendsTest >> becomeClass: aClass [
-	"Replace aClass as a class redefinition does: the new class takes the hash of the old one"
 
-	| newClass |
-	newClass := self newClassInOldSpaceWithSlots: 0 instSpec: memory nonIndexablePointerFormat.
+	self becomeClasses: { aClass }
+]
+
+{ #category : 'helpers' }
+VMUnlinkBecommedClassSendsTest >> becomeClasses: classes [
+	"Replace the classes as a class redefinition does: each new class takes the hash of the old one"
+
+	| newClasses |
+	newClasses := classes collect: [ :each | self newClassInOldSpaceWithSlots: 0 instSpec: memory nonIndexablePointerFormat ].
 	self
 		assert: (memory
-				 become: (memory newArrayWith: { aClass })
-				 with: (memory newArrayWith: { newClass })
+				 become: (memory newArrayWith: classes)
+				 with: (memory newArrayWith: newClasses)
 				 twoWay: false
 				 copyHash: true)
 		equals: PrimNoErr
@@ -79,6 +85,28 @@ VMUnlinkBecommedClassSendsTest >> newClassAtIndex: aClassIndex [
 	^ newClass
 ]
 
+{ #category : 'helpers' }
+VMUnlinkBecommedClassSendsTest >> newPICWithACaseFor: aClass [
+
+	| selector |
+	selector := self newOldSpaceObjectWithSlots: 0.
+	^ cogit
+		  cogPICSelector: selector
+		  numArgs: 0
+		  Case0Method: (self jitMethod: (self findMethod: #methodReturningNil) selector: selector)
+		  Case1Method: (self createMethodOopFromHostMethod: (self findMethod: #methodReturningNil))
+		  tag: (memory rawHashBitsOf: aClass)
+		  isMNUCase: false
+]
+
+{ #category : 'helpers' }
+VMUnlinkBecommedClassSendsTest >> runMethodWithSendAt: aSendSite receiver: aReceiver until: anAddress [
+
+	self prepareStackForSendReceiver: aReceiver.
+	self runFrom: (cogit methodZone methodFor: aSendSite) address + cogit noCheckEntryOffset until: anAddress.
+	self assert: machineSimulator instructionPointerRegisterValue equals: anAddress
+]
+
 { #category : 'running' }
 VMUnlinkBecommedClassSendsTest >> setUp [
 
@@ -97,16 +125,9 @@ VMUnlinkBecommedClassSendsTest >> targetOfSend: aSendSite [
 { #category : 'tests' }
 VMUnlinkBecommedClassSendsTest >> testBecomeFreesThePICWithACaseForTheClassWithALargeIndex [
 
-	| class selector pic |
+	| class pic |
 	class := self newClassAtIndex: self largeClassIndex.
-	selector := self newOldSpaceObjectWithSlots: 0.
-	pic := cogit
-		cogPICSelector: selector
-		numArgs: 0
-		Case0Method: (self jitMethod: (self findMethod: #methodReturningNil) selector: selector)
-		Case1Method: (self createMethodOopFromHostMethod: (self findMethod: #methodReturningNil))
-		tag: (memory rawHashBitsOf: class)
-		isMNUCase: false.
+	pic := self newPICWithACaseFor: class.
 	self assert: pic cmType equals: CMPolymorphicIC.
 
 	self becomeClass: class.
@@ -126,6 +147,27 @@ VMUnlinkBecommedClassSendsTest >> testBecomeKeepsTheSendLinkedToAnotherClass [
 	self becomeClass: class.
 
 	self assert: (self targetOfSend: sendSite) equals: target
+]
+
+{ #category : 'tests' }
+VMUnlinkBecommedClassSendsTest >> testBecomeThatAlsoFreesAPICFlushesTheUnlinkedSend [
+	"The processor keeps the call it has run until the instruction cache is flushed.
+	No send is linked to the PIC, so only the send to the first class is unlinked."
+
+	| class otherClass receiver sendSite pic |
+	class := self newClassAtIndex: self largeClassIndex.
+	otherClass := self newClassAtIndex: self largeClassIndex + 1.
+	receiver := self newObjectWithSlots: 0 classIndex: self largeClassIndex.
+	sendSite := self linkedSendTo: class.
+	pic := self newPICWithACaseFor: otherClass.
+	self runMethodWithSendAt: sendSite receiver: receiver until: (self targetOfSend: sendSite).
+
+	self becomeClasses: {
+			class.
+			otherClass }.
+
+	self assert: pic cmType equals: CMFree.
+	self runMethodWithSendAt: sendSite receiver: receiver until: sendTrampolineAddress
 ]
 
 { #category : 'tests' }

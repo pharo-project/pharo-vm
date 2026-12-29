@@ -11832,7 +11832,8 @@ self enableCodeZoneWriteDuring:  [
 	freedPIC
 		ifTrue: [self unlinkSendsToFree]]
 	 flushingCacheWith: [ 
-		codeModified ifTrue: "After possibly updating inline caches we need to flush the icache."
+		"unlinkSendsToFree resets codeModified, so a freed PIC can hide the sends unlinked before it."
+		(codeModified or: [freedPIC]) ifTrue: "After possibly updating inline caches we need to flush the icache."
 			[self flushICacheFrom: methodZoneBase asUnsignedInteger to: methodZone limitZony asUnsignedInteger] ].
 ]
 
