@@ -78,6 +78,53 @@ VMSimpleStackBasedCogitBytecodeTest >> setUp [
 	self setUpTrampolines
 ]
 
+{ #category : 'tests - single bytecode' }
+VMSimpleStackBasedCogitBytecodeTest >> testDuplicateStackExtBytecode [
+
+	| bottom middle top values address |
+	bottom := memory integerObjectOf: 10.
+	middle := memory integerObjectOf: 20.
+	top := memory integerObjectOf: 30.
+	values := {
+		          top.
+		          middle.
+		          bottom }.
+
+	#( 0 1 2 ) do: [ :extA |
+			self pushAddress: bottom.
+			self pushAddress: middle.
+			self pushAddress: top.
+
+			cogit byte1: extA.
+			address := self compile: [
+					           cogit extABytecode.
+					           cogit duplicateTopBytecode ].
+			self assert: (cogit instVarNamed: 'extA') equals: 0.
+			self runFrom: address until: self getLastAddress.
+
+			self assert: self popAddress equals: (values at: extA + 1).
+			self assert: self popAddress equals: top.
+			self assert: self popAddress equals: middle.
+			self assert: self popAddress equals: bottom ]
+]
+
+{ #category : 'tests - single bytecode' }
+VMSimpleStackBasedCogitBytecodeTest >> testDuplicateTopBytecode [
+
+	| bottom top |
+	bottom := memory integerObjectOf: 10.
+	top := memory integerObjectOf: 20.
+	self pushAddress: bottom.
+	self pushAddress: top.
+
+	self compile: [ cogit duplicateTopBytecode ].
+	self runGeneratedCode.
+
+	self assert: self popAddress equals: top.
+	self assert: self popAddress equals: top.
+	self assert: self popAddress equals: bottom
+]
+
 { #category : 'tests - extended push bytecode - push inst var' }
 VMSimpleStackBasedCogitBytecodeTest >> testExtendedPushPushesInstanceVariable1 [
 

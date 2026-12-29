@@ -1110,10 +1110,12 @@ StackToRegisterMappingCogit >> doubleExtendedDoAnythingBytecode [
 
 { #category : 'bytecode generators' }
 StackToRegisterMappingCogit >> duplicateTopBytecode [
+
+	<var: #desc type: #'CogSimStackEntry *'>
 	| desc |
-	<var: #desc type: #SimStackEntry>
-	desc := self ssTopDescriptor.
-	^self ssPushDesc: desc
+	desc := self ssValue: extA.
+	extA := 0.
+	^ self ssPushDesc: desc
 ]
 
 { #category : 'compile abstract instructions' }

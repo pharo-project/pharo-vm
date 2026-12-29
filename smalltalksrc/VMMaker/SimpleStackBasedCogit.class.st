@@ -990,9 +990,12 @@ SimpleStackBasedCogit >> doubleExtendedDoAnythingBytecode [
 
 { #category : 'bytecode generators' }
 SimpleStackBasedCogit >> duplicateTopBytecode [
-	self MoveMw: 0 r: SPReg R: TempReg.
+	"83		01010011	i i i i i i i i	Duplicate Stack Top (+ Extend A * 256)"
+
+	self MoveMw: extA * objectMemory wordSize r: SPReg R: TempReg.
+	extA := 0.
 	self PushR: TempReg.
-	^0
+	^ 0
 ]
 
 { #category : 'accessing' }
