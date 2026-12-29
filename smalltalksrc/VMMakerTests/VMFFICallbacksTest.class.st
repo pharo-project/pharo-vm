@@ -79,6 +79,25 @@ VMFFICallbacksTest >> testPrimitiveSameThreadCallbackReturnKeepsAllOtherProcesse
 ]
 
 { #category : 'tests - callbacks' }
+VMFFICallbacksTest >> testPrimitiveSameThreadCallbackReturnRestoresArgumentCount [
+
+	| tfExternalFunction callbackContext |
+	callbackContext := VMCallbackContext new.
+	callbackContext trampoline: ExitInterpreter new.
+	tfExternalFunction := self createReturnFloatExternalFunctionFor: [
+			                      [ interpreter ptEnterInterpreterFromCallback: callbackContext ]
+				                      on: ExitInterpreter
+				                      do: [ 3.14 ] ].
+	interpreter interpreteBlock: [ "The callback sends messages, which change the argument count"
+			interpreter argumentCount: 0.
+			interpreter ptExitInterpreterToCallback: callbackContext ].
+
+	self doCallout: tfExternalFunction with: (self newArrayWithSlots: 0).
+
+	self assert: interpreter methodArgumentCount equals: 2
+]
+
+{ #category : 'tests - callbacks' }
 VMFFICallbacksTest >> testPrimitiveSameThreadCallbackReturnResumesCalloutProcess [
 
 	| parametersArray tfExternalFunction oldActiveProcess callbackContext |
