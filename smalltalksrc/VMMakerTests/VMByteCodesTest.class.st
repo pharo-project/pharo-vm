@@ -313,6 +313,60 @@ VMByteCodesTest >> testCallMappedInlinedPrimitiveBytecode [
 ]
 
 { #category : 'tests-push-simple' }
+VMByteCodesTest >> testDuplicateStackExtBytecode [
+
+	| bottom middle top |
+	bottom := memory integerObjectOf: 10.
+	middle := memory integerObjectOf: 20.
+	top := memory integerObjectOf: 30.
+	stackBuilder addNewFrame stack: {
+			bottom.
+			middle.
+			top }.
+	stackBuilder buildStack.
+
+	"extA = 0 duplicates the top of the stack"
+	self
+		assert: [
+				self interpret: [
+						interpreter nextByte: 0.
+						interpreter extABytecode.
+						interpreter duplicateTopBytecode ] ]
+		pushed: top.
+		
+	interpreter popStack.
+
+	"extA = 1 duplicates the second value from the top"
+	self
+		assert: [
+				self interpret: [
+						interpreter nextByte: 1.
+						interpreter extABytecode.
+						interpreter duplicateTopBytecode ] ]
+		pushed: middle.
+
+	interpreter popStack.
+	
+	"extA = 2 duplicates the third value from the top"
+	self
+		assert: [
+				self interpret: [
+						interpreter nextByte: 2.
+						interpreter extABytecode.
+						interpreter duplicateTopBytecode ] ]
+		pushed: bottom.
+
+	interpreter popStack.
+
+	"extA is consumed, so the next duplicate copies the new top"
+	self
+		assert: [
+				self interpret: [
+						interpreter duplicateTopBytecode ] ]
+		pushed: top
+]
+
+{ #category : 'tests-push-simple' }
 VMByteCodesTest >> testDuplicateStackTop [
 
 	stackBuilder addNewFrame ; buildStack.
@@ -327,79 +381,6 @@ VMByteCodesTest >> testDuplicateStackTop [
 		assert: [ self interpret: [ interpreter duplicateTopBytecode  ] ]
 		pushed: (memory integerObjectOf: 1).
 	
-]
-
-{ #category : 'tests-push-simple' }
-VMByteCodesTest >> testDuplicateTopBytecodeWithExtA [
-
-	| bottom middle top |
-	bottom := memory integerObjectOf: 10.
-	middle := memory integerObjectOf: 20.
-	top := memory integerObjectOf: 30.
-	stackBuilder addNewFrame stack: {
-			bottom.
-			middle.
-			top }.
-	stackBuilder buildStack.
-
-	"extA = 1 duplicates the second value from the top"
-	self
-		assert: [
-				self interpret: [
-						interpreter nextByte: 1.
-						interpreter extABytecode.
-						interpreter duplicateTopBytecode ] ]
-		pushed: middle.
-	"extA is consumed, so the next duplicate copies the new top"
-	self
-		assert: [
-				self interpret: [
-						interpreter nextByte: 0.
-						interpreter duplicateTopBytecode ] ]
-		pushed: middle
-]
-
-{ #category : 'tests-push-simple' }
-VMByteCodesTest >> testDuplicateTopBytecodeWithExtATwo [
-
-	| bottom middle top |
-	bottom := memory integerObjectOf: 10.
-	middle := memory integerObjectOf: 20.
-	top := memory integerObjectOf: 30.
-	stackBuilder addNewFrame stack: {
-			bottom.
-			middle.
-			top }.
-	stackBuilder buildStack.
-
-	"extA = 2 duplicates the third value from the top"
-	self
-		assert: [
-				self interpret: [
-						interpreter nextByte: 2.
-						interpreter extABytecode.
-						interpreter duplicateTopBytecode ] ]
-		pushed: bottom
-]
-
-{ #category : 'tests-push-simple' }
-VMByteCodesTest >> testDuplicateTopBytecodeWithExtAZero [
-
-	| top |
-	top := memory integerObjectOf: 42.
-	stackBuilder addNewFrame stack: {
-			(memory integerObjectOf: 10).
-			top }.
-	stackBuilder buildStack.
-
-	"extA = 0 duplicates the top of the stack"
-	self
-		assert: [
-				self interpret: [
-						interpreter nextByte: 0.
-						interpreter extABytecode.
-						interpreter duplicateTopBytecode ] ]
-		pushed: top
 ]
 
 { #category : 'tests-push-simple' }
