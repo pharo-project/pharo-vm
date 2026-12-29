@@ -97,6 +97,12 @@ VMByteCodesTest >> interpretWithFrame: aBlock [
 	self interpret: aBlock
 ]
 
+{ #category : 'helpers' }
+VMByteCodesTest >> interpreterClass [
+
+	^ VMByteCodesTestInterpreter
+]
+
 { #category : 'tests-push-simple' }
 VMByteCodesTest >> pushTempTest: index [
 	
@@ -321,6 +327,81 @@ VMByteCodesTest >> testDuplicateStackTop [
 		assert: [ self interpret: [ interpreter duplicateTopBytecode  ] ]
 		pushed: (memory integerObjectOf: 1).
 	
+]
+
+{ #category : 'tests-push-simple' }
+VMByteCodesTest >> testExtPushIntegerBytecode [
+
+	stackBuilder
+		addNewFrame;
+		buildStack.
+
+	self
+		assert: [
+				self interpret: [
+						interpreter nextByte: 1.
+						interpreter extBBytecode.
+						interpreter nextByte: 42.
+						interpreter extPushIntegerBytecode ] ]
+		pushed: (memory integerObjectOf: 298).
+	self
+		assert: [
+				self interpret: [
+						interpreter nextByte: 7.
+						interpreter extPushIntegerBytecode ] ]
+		pushed: (memory integerObjectOf: 7)
+]
+
+{ #category : 'tests-push-simple' }
+VMByteCodesTest >> testExtPushIntegerBytecodeWithNegativeExtension [
+
+	stackBuilder
+		addNewFrame;
+		buildStack.
+
+	self
+		assert: [
+				self interpret: [
+						interpreter nextByte: 255.
+						interpreter extBBytecode.
+						interpreter nextByte: 0.
+						interpreter extPushIntegerBytecode ] ]
+		pushed: (memory integerObjectOf: -256).
+	self
+		assert: [
+				self interpret: [
+						interpreter nextByte: 7.
+						interpreter extPushIntegerBytecode ] ]
+		pushed: (memory integerObjectOf: 7)
+]
+
+{ #category : 'tests-push-simple' }
+VMByteCodesTest >> testExtPushLiteralBytecode [
+
+	| expectedLiteral followingLiteral method |
+	expectedLiteral := self newObjectWithSlots: 0.
+	followingLiteral := self newObjectWithSlots: 0.
+	method := methodBuilder newMethod
+		          literalAt: 261 put: expectedLiteral;
+		          literalAt: 3 put: followingLiteral;
+		          buildMethod.
+	stackBuilder addNewFrame method: method.
+	stackBuilder buildStack.
+
+	self
+		assert: [
+				self interpret: [
+						interpreter nextByte: 1.
+						interpreter extABytecode.
+						interpreter nextByte: 5.
+						interpreter extPushLiteralBytecode ] ]
+		pushed: expectedLiteral.
+	self
+		assert: [
+				self interpret: [
+						interpreter nextByte: 3.
+						interpreter extPushLiteralBytecode ] ]
+		pushed: followingLiteral
 ]
 
 { #category : 'tests-push-simple' }
