@@ -5097,9 +5097,13 @@ StackInterpreter >> dumpPrimTraceLog [
 
 { #category : 'stack bytecodes' }
 StackInterpreter >> duplicateTopBytecode [
+	"83		01010011	i i i i i i i i	Duplicate Stack Top (+ Extend A * 256)"
 
+	| value |
+	value := self stackValue: extA.
 	self fetchNextBytecode.
-	self push: self stackTop
+	extA := 0.
+	self push: value
 ]
 
 { #category : 'instantiation' }

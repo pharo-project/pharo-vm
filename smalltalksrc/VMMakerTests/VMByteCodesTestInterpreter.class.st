@@ -12,13 +12,6 @@ Class {
 	#tag : 'InterpreterTests'
 }
 
-{ #category : 'initialization' }
-VMByteCodesTestInterpreter >> basicInitialize [
-
-	super basicInitialize.
-	nextByte := nil
-]
-
 { #category : 'interpreter shell' }
 VMByteCodesTestInterpreter >> fetchByte [
 
