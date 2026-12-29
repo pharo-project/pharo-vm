@@ -11,7 +11,8 @@ Class {
 		'rvs',
 		'savedPrimFunctionPointer',
 		'trampoline',
-		'savedReenterInterpreter'
+		'savedReenterInterpreter',
+		'savedArgumentCount'
 	],
 	#category : 'VMMaker-Support',
 	#package : 'VMMaker',
@@ -39,6 +40,7 @@ VMCallbackContext class >> instVarNamesAndTypesForTranslationDo: aBinaryBlock [
 								double valflt64;
 								struct { void *addr; sqIntptr_t size; } valstruct;
 							}'].
+						['savedArgumentCount']	-> [#sqInt].
 						['trampoline']				-> [#'jmp_buf'].
 						['savedReenterInterpreter']	-> [#'jmp_buf']}
 						otherwise: [#'void *'])]
@@ -110,6 +112,18 @@ VMCallbackContext >> rvs: anObject [
 	"Set the value of rvs"
 
 	^rvs := anObject
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> savedArgumentCount [
+
+	^ savedArgumentCount
+]
+
+{ #category : 'accessing' }
+VMCallbackContext >> savedArgumentCount: anInteger [
+
+	savedArgumentCount := anInteger
 ]
 
 { #category : 'accessing' }

@@ -4012,6 +4012,7 @@ StackInterpreterPrimitives >> ptEnterInterpreterFromCallback: aPointer [
 	"I am the entry point when arriving for a callback"
 	
 	vmCallbackContext savedPrimFunctionPointer: primitiveFunctionPointer.	
+	vmCallbackContext savedArgumentCount: argumentCount.
 	self saveCStackStateForCallbackContext: vmCallbackContext.		
 	
 	"We need to preserve newMethod explicitly since it is not activated yet
@@ -4050,6 +4051,8 @@ StackInterpreterPrimitives >> ptExitInterpreterToCallback: aPointer [
 	
 	self restoreCStackStateForCallbackContext: vmCallbackContext.			
 	primitiveFunctionPointer := vmCallbackContext savedPrimFunctionPointer.
+	"The primitive can still read its arguments and pop them"
+	argumentCount := vmCallbackContext savedArgumentCount.
 	
 	self siglong: vmCallbackContext trampoline jmp: 1.
 
