@@ -2204,6 +2204,9 @@ BitBltSimulation >> loadBitBltFrom: bbObj warping: aBool [
 	destForm := interpreterProxy fetchPointer: BBDestFormIndex ofObject: bbObj.
 	ok := self loadBitBltDestForm.
 	ok ifFalse:[^false].
+	numGCsOnInvocation ~= interpreterProxy statNumGCs ifTrue: "querySurface could be a callback in loadBitBltDestForm"
+		[interpreterProxy primitiveFailFor: PrimErrObjectMoved.
+		 ^false].
 
 	destX := self fetchIntOrFloat: BBDestXIndex ofObject: bitBltOop ifNil: 0.
 	destY := self fetchIntOrFloat: BBDestYIndex ofObject: bitBltOop ifNil: 0.
@@ -2217,6 +2220,9 @@ BitBltSimulation >> loadBitBltFrom: bbObj warping: aBool [
 		ifFalse: 
 			[ok := self loadBitBltSourceForm.
 			ok ifFalse:[^false].
+			numGCsOnInvocation ~= interpreterProxy statNumGCs ifTrue: "querySurface could be a callback in loadBitBltSourceForm"
+				[interpreterProxy primitiveFailFor: PrimErrObjectMoved.
+				 ^false].
 			ok := self loadColorMap.
 			ok ifFalse:[^false].
 			"Need the implicit setup here in case of 16<->32 bit conversions"
@@ -2235,9 +2241,6 @@ BitBltSimulation >> loadBitBltFrom: bbObj warping: aBool [
 	clipY < 0 ifTrue: [clipHeight := clipHeight + clipY.  clipY := 0].
 	clipX+clipWidth > destWidth ifTrue: [clipWidth := destWidth - clipX].
 	clipY+clipHeight > destHeight ifTrue: [clipHeight := destHeight - clipY].
-	numGCsOnInvocation ~= interpreterProxy statNumGCs ifTrue: "querySurface could be a callback in loadSourceFor: and loadDestForm:"
-		[interpreterProxy primitiveFailFor: PrimErrObjectMoved.
-		 ^false].
 	^true
 ]
 

@@ -3265,6 +3265,12 @@ loadBitBltFromwarping(sqInt bbObj, sqInt aBool)
 	if (!ok) {
 		return 0;
 	}
+	if (numGCsOnInvocation != (statNumGCs())) {
+
+		/* querySurface could be a callback in loadBitBltDestForm */
+		primitiveFailFor(PrimErrObjectMoved);
+		return 0;
+	}
 	destX = fetchIntOrFloatofObjectifNil(BBDestXIndex, bitBltOop, 0);
 	destY = fetchIntOrFloatofObjectifNil(BBDestYIndex, bitBltOop, 0);
 	width = fetchIntOrFloatofObjectifNil(BBWidthIndex, bitBltOop, destWidth);
@@ -3356,6 +3362,12 @@ loadBitBltFromwarping(sqInt bbObj, sqInt aBool)
 		ok = 1;
 	l7:	/* end loadBitBltSourceForm */;
 		if (!ok) {
+			return 0;
+		}
+		if (numGCsOnInvocation != (statNumGCs())) {
+
+			/* querySurface could be a callback in loadBitBltSourceForm */
+			primitiveFailFor(PrimErrObjectMoved);
 			return 0;
 		}
 		/* begin loadColorMap */
@@ -3526,12 +3538,6 @@ loadBitBltFromwarping(sqInt bbObj, sqInt aBool)
 	}
 	if ((clipY + clipHeight) > destHeight) {
 		clipHeight = destHeight - clipY;
-	}
-	if (numGCsOnInvocation != (statNumGCs())) {
-
-		/* querySurface could be a callback in loadSourceFor: and loadDestForm: */
-		primitiveFailFor(PrimErrObjectMoved);
-		return 0;
 	}
 	return 1;
 }
