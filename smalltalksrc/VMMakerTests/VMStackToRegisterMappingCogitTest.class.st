@@ -31,44 +31,6 @@ VMStackToRegisterMappingCogitTest >> arguments: aCollection [
 	arguments := aCollection
 ]
 
-{ #category : 'tests - duplicate bytecode' }
-VMStackToRegisterMappingCogitTest >> assertDuplicateStackExtBytecodeAt: extA [
-
-	| bottom middle top values address |
-	bottom := memory integerObjectOf: 10.
-	middle := memory integerObjectOf: 20.
-	top := memory integerObjectOf: 30.
-	values := {
-		          top.
-		          middle.
-		          bottom }.
-
-	cogit methodOrBlockNumArgs: 0.
-	cogit methodOrBlockNumTemps: 0.
-	cogit needsFrame: true.
-	cogit initSimStackForFramefulMethod: 0.
-	self
-		createFramefulCallFrom: callerAddress
-		receiver: memory nilObject
-		arguments: #(  )
-		temporaries: #(  ).
-
-	cogit ssPushConstant: bottom.
-	cogit ssPushConstant: middle.
-	cogit ssPushConstant: top.
-
-	cogit byte1: extA.
-	address := self compile: [
-			           cogit extABytecode.
-			           cogit duplicateTopBytecode.
-			           cogit genReturnTopFromMethod ].
-	self assert: (cogit instVarNamed: 'extA') equals: 0.
-	self runFrom: address until: callerAddress.
-	self
-		assert: machineSimulator receiverRegisterValue
-		equals: (values at: extA + 1)
-]
-
 { #category : 'builder' }
 VMStackToRegisterMappingCogitTest >> buildStackFrame [
 	"Let's prepare the trampoline in case of non-optimized path"
@@ -174,13 +136,6 @@ VMStackToRegisterMappingCogitTest >> shouldPerformOperationReturning: aValue [
 	
 	self runFrom: codeAddress until: callerAddress.
 	self assert: machineSimulator receiverRegisterValue equals: (memory integerObjectOf: aValue).
-]
-
-{ #category : 'tests - duplicate bytecode' }
-VMStackToRegisterMappingCogitTest >> testDuplicateStackExtBytecode [
-
-	#( 0 1 2 ) do: [ :extA |
-		self assertDuplicateStackExtBytecodeAt: extA ]
 ]
 
 { #category : 'accessing' }

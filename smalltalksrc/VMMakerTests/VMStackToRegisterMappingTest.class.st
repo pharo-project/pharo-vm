@@ -6,6 +6,44 @@ Class {
 	#tag : 'JitTests'
 }
 
+{ #category : 'tests - duplicate bytecode' }
+VMStackToRegisterMappingTest >> assertDuplicateStackExtBytecodeAt: extA [
+
+	| bottom middle top values address |
+	bottom := memory integerObjectOf: 10.
+	middle := memory integerObjectOf: 20.
+	top := memory integerObjectOf: 30.
+	values := {
+		          top.
+		          middle.
+		          bottom }.
+
+	cogit methodOrBlockNumArgs: 0.
+	cogit methodOrBlockNumTemps: 0.
+	cogit needsFrame: true.
+	cogit initSimStackForFramefulMethod: 0.
+	self
+		createFramefulCallFrom: callerAddress
+		receiver: memory nilObject
+		arguments: #(  )
+		temporaries: #(  ).
+
+	cogit ssPushConstant: bottom.
+	cogit ssPushConstant: middle.
+	cogit ssPushConstant: top.
+
+	cogit byte1: extA.
+	address := self compile: [
+			           cogit extABytecode.
+			           cogit genDuplicateStackBytecode.
+			           cogit genReturnTopFromMethod ].
+	self assert: (cogit instVarNamed: 'extA') equals: 0.
+	self runFrom: address until: callerAddress.
+	self
+		assert: machineSimulator receiverRegisterValue
+		equals: (values at: extA + 1)
+]
+
 { #category : 'running' }
 VMStackToRegisterMappingTest >> setUp [
 
@@ -29,6 +67,13 @@ VMStackToRegisterMappingTest >> setUp [
 	
 	"Spilling only works on frameful compilation"
 	cogit needsFrame: true
+]
+
+{ #category : 'tests - duplicate bytecode' }
+VMStackToRegisterMappingTest >> testDuplicateStackExtBytecode [
+
+	#( 0 1 2 ) do: [ :extA |
+		self assertDuplicateStackExtBytecodeAt: extA ]
 ]
 
 { #category : 'tests' }

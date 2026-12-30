@@ -286,7 +286,7 @@ StackToRegisterMappingCogit class >> initializeBytecodeTableForSistaV1 [
 		(1  80   80 genPushConstantZeroBytecode						needsFrameNever: 1)
 		(1  81   81 genPushConstantOneBytecode						needsFrameNever: 1)
 		(1  82   82 genExtPushPseudoVariable)
-		(1  83   83 duplicateTopBytecode								needsFrameNever: 1)
+		(1  83   83 genDuplicateStackBytecode								needsFrameNever: 1)
 
 		(1  84   87 unknownBytecode)
 
@@ -1108,16 +1108,6 @@ StackToRegisterMappingCogit >> doubleExtendedDoAnythingBytecode [
 	^0
 ]
 
-{ #category : 'bytecode generators' }
-StackToRegisterMappingCogit >> duplicateTopBytecode [
-
-	<var: #desc type: #'CogSimStackEntry *'>
-	| desc |
-	desc := self ssValue: extA.
-	extA := 0.
-	^ self ssPushDesc: desc
-]
-
 { #category : 'compile abstract instructions' }
 StackToRegisterMappingCogit >> ensureFixupAt: targetPC [
 	
@@ -1480,6 +1470,16 @@ StackToRegisterMappingCogit >> genCmpArgIsConstant: argIsConstant rcvrIsConstant
 		ifFalse: [ rcvrIsConstant
 			ifTrue: [ self genCmpConstant: (self ssValue: 1) constant R: argReg ]
 			ifFalse: [ self CmpR: argReg R: rcvrReg ] ].
+]
+
+{ #category : 'bytecode generators' }
+StackToRegisterMappingCogit >> genDuplicateStackBytecode [
+
+	<var: #desc type: #'CogSimStackEntry *'>
+	| desc |
+	desc := self ssValue: extA.
+	extA := 0.
+	^ self ssPushDesc: desc
 ]
 
 { #category : 'bytecode generators' }

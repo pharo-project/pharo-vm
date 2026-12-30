@@ -331,7 +331,7 @@ VMByteCodesTest >> testDuplicateStackExtBytecode [
 				self interpret: [
 						self nextByte: 0.
 						interpreter extABytecode.
-						interpreter duplicateTopBytecode ] ]
+						interpreter duplicateStackBytecode ] ]
 		pushed: top.
 
 	interpreter popStack.
@@ -342,7 +342,7 @@ VMByteCodesTest >> testDuplicateStackExtBytecode [
 				self interpret: [
 						self nextByte: 1.
 						interpreter extABytecode.
-						interpreter duplicateTopBytecode ] ]
+						interpreter duplicateStackBytecode ] ]
 		pushed: middle.
 
 	interpreter popStack.
@@ -353,14 +353,14 @@ VMByteCodesTest >> testDuplicateStackExtBytecode [
 				self interpret: [
 						self nextByte: 2.
 						interpreter extABytecode.
-						interpreter duplicateTopBytecode ] ]
+						interpreter duplicateStackBytecode ] ]
 		pushed: bottom.
 
 	interpreter popStack.
 
 	"extA is consumed, so the next duplicate copies the new top"
 	self
-		assert: [ self interpret: [ interpreter duplicateTopBytecode ] ]
+		assert: [ self interpret: [ interpreter duplicateStackBytecode ] ]
 		pushed: top
 ]
 
@@ -376,7 +376,7 @@ VMByteCodesTest >> testDuplicateStackTop [
 
 	"then we duplicate it"
 	self
-		assert: [ self interpret: [ interpreter duplicateTopBytecode  ] ]
+		assert: [ self interpret: [ interpreter duplicateStackBytecode  ] ]
 		pushed: (memory integerObjectOf: 1).
 	
 ]
