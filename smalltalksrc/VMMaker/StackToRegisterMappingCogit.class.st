@@ -1475,9 +1475,9 @@ StackToRegisterMappingCogit >> genCmpArgIsConstant: argIsConstant rcvrIsConstant
 { #category : 'bytecode generators' }
 StackToRegisterMappingCogit >> genDuplicateStackBytecode [
 
-	<var: #desc type: #'CogSimStackEntry *'>
+	<var: #desc type: #SimStackEntry>
 	| desc |
-	desc := self ssValue: extA.
+	desc := self ssValueDescriptor: extA.
 	extA := 0.
 	^ self ssPushDesc: desc
 ]
@@ -4636,6 +4636,14 @@ StackToRegisterMappingCogit >> ssTopNeedsStoreCheck [
 StackToRegisterMappingCogit >> ssValue: n [
 	<returnTypeC: #'CogSimStackEntry *'>
 	^self simStackAt: simStackPtr - n
+]
+
+{ #category : 'simulation stack' }
+StackToRegisterMappingCogit >> ssValueDescriptor: n [
+
+	<returnTypeC: #SimStackEntry>
+	<inline: true>
+	^ simStack at: simStackPtr - n
 ]
 
 { #category : 'testing' }
