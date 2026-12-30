@@ -659,7 +659,7 @@ StackInterpreter class >> initializeBytecodeTableForSistaV1 [
 		( 80	 pushConstantZeroBytecode)
 		( 81	 pushConstantOneBytecode)
 		( 82	 extPushPseudoVariable)
-		( 83	 duplicateTopBytecode)
+		( 83	 duplicateStackBytecode)
 	
 		( 84 87	unknownBytecode)
 		( 88	returnReceiver)
@@ -5096,10 +5096,14 @@ StackInterpreter >> dumpPrimTraceLog [
 ]
 
 { #category : 'stack bytecodes' }
-StackInterpreter >> duplicateTopBytecode [
+StackInterpreter >> duplicateStackBytecode [
+	"83		01010011	i i i i i i i i	Duplicate Stack Top (+ Extend A * 256)"
 
+	| value |
+	value := self stackValue: extA.
 	self fetchNextBytecode.
-	self push: self stackTop
+	extA := 0.
+	self push: value
 ]
 
 { #category : 'instantiation' }

@@ -97,6 +97,12 @@ VMByteCodesTest >> interpretWithFrame: aBlock [
 	self interpret: aBlock
 ]
 
+{ #category : 'helper-interpret' }
+VMByteCodesTest >> nextByte: anInteger [
+
+	memory byteAt: interpreter instructionPointer + 1 put: anInteger
+]
+
 { #category : 'tests-push-simple' }
 VMByteCodesTest >> pushTempTest: index [
 	
@@ -307,6 +313,58 @@ VMByteCodesTest >> testCallMappedInlinedPrimitiveBytecode [
 ]
 
 { #category : 'tests-push-simple' }
+VMByteCodesTest >> testDuplicateStackExtBytecode [
+
+	| bottom middle top |
+	bottom := memory integerObjectOf: 10.
+	middle := memory integerObjectOf: 20.
+	top := memory integerObjectOf: 30.
+	stackBuilder addNewFrame stack: {
+			bottom.
+			middle.
+			top }.
+	stackBuilder buildStack.
+
+	"extA = 0 duplicates the top of the stack"
+	self
+		assert: [
+				self interpret: [
+						self nextByte: 0.
+						interpreter extABytecode.
+						interpreter duplicateStackBytecode ] ]
+		pushed: top.
+
+	interpreter popStack.
+
+	"extA = 1 duplicates the second value from the top"
+	self
+		assert: [
+				self interpret: [
+						self nextByte: 1.
+						interpreter extABytecode.
+						interpreter duplicateStackBytecode ] ]
+		pushed: middle.
+
+	interpreter popStack.
+
+	"extA = 2 duplicates the third value from the top"
+	self
+		assert: [
+				self interpret: [
+						self nextByte: 2.
+						interpreter extABytecode.
+						interpreter duplicateStackBytecode ] ]
+		pushed: bottom.
+
+	interpreter popStack.
+
+	"extA is consumed, so the next duplicate copies the new top"
+	self
+		assert: [ self interpret: [ interpreter duplicateStackBytecode ] ]
+		pushed: top
+]
+
+{ #category : 'tests-push-simple' }
 VMByteCodesTest >> testDuplicateStackTop [
 
 	stackBuilder addNewFrame ; buildStack.
@@ -318,9 +376,89 @@ VMByteCodesTest >> testDuplicateStackTop [
 
 	"then we duplicate it"
 	self
-		assert: [ self interpret: [ interpreter duplicateTopBytecode  ] ]
+		assert: [ self interpret: [ interpreter duplicateStackBytecode  ] ]
 		pushed: (memory integerObjectOf: 1).
 	
+]
+
+{ #category : 'tests-push-simple' }
+VMByteCodesTest >> testExtPushIntegerBytecode [
+
+	stackBuilder
+		addNewFrame;
+		buildStack.
+
+	self
+		assert: [
+				self interpret: [
+						self nextByte: 1.
+						interpreter extBBytecode.
+						self nextByte: 42.
+						interpreter extPushIntegerBytecode ] ]
+		pushed: (memory integerObjectOf: 42 + 256).
+
+	self
+		assert: [
+				self interpret: [
+						self nextByte: 2.
+						interpreter extBBytecode.
+						self nextByte: 42.
+						interpreter extPushIntegerBytecode ] ]
+		pushed: (memory integerObjectOf: 42 + (256 * 2)).
+
+	self
+		assert: [
+				self interpret: [
+						self nextByte: 7.
+						interpreter extPushIntegerBytecode ] ]
+		pushed: (memory integerObjectOf: 7)
+]
+
+{ #category : 'tests-push-simple' }
+VMByteCodesTest >> testExtPushIntegerBytecodeWithNegativeExtension [
+
+	stackBuilder
+		addNewFrame;
+		buildStack.
+
+	self
+		assert: [
+				self interpret: [
+						self nextByte: 255.
+						interpreter extBBytecode.
+						self nextByte: 0.
+						interpreter extPushIntegerBytecode ] ]
+		pushed: (memory integerObjectOf: -256)
+]
+
+{ #category : 'tests-push-simple' }
+VMByteCodesTest >> testExtPushLiteralBytecode [
+
+	| expectedLiteral followingLiteral method baseIndex |
+	baseIndex := 5.
+	expectedLiteral := self newObjectWithSlots: 0.
+	followingLiteral := self newObjectWithSlots: 0.
+	method := methodBuilder newMethod
+		          literalAt: 256 + baseIndex put: expectedLiteral;
+		          literalAt: 3 put: followingLiteral;
+		          buildMethod.
+	stackBuilder addNewFrame method: method.
+	stackBuilder buildStack.
+
+	self
+		assert: [
+				self interpret: [
+						self nextByte: 1.
+						interpreter extABytecode.
+						self nextByte: baseIndex.
+						interpreter extPushLiteralBytecode ] ]
+		pushed: expectedLiteral.
+	self
+		assert: [
+				self interpret: [
+						self nextByte: 3.
+						interpreter extPushLiteralBytecode ] ]
+		pushed: followingLiteral
 ]
 
 { #category : 'tests-push-simple' }

@@ -99,7 +99,7 @@ SimpleStackBasedCogit class >> initializeBytecodeTableForSistaV1 [
 		(1  80   80 genPushConstantZeroBytecode				needsFrameNever: 1)
 		(1  81   81 genPushConstantOneBytecode				needsFrameNever: 1)
 		(1  82   82 genExtPushPseudoVariable)
-		(1  83   83 duplicateTopBytecode						needsFrameNever: 1)
+		(1  83   83 genDuplicateStackBytecode						needsFrameNever: 1)
 
 		(1  84   87 unknownBytecode)
 
@@ -988,13 +988,6 @@ SimpleStackBasedCogit >> doubleExtendedDoAnythingBytecode [
 	^0
 ]
 
-{ #category : 'bytecode generators' }
-SimpleStackBasedCogit >> duplicateTopBytecode [
-	self MoveMw: 0 r: SPReg R: TempReg.
-	self PushR: TempReg.
-	^0
-]
-
 { #category : 'accessing' }
 SimpleStackBasedCogit >> endPC: anInteger [ 
 	<doNotGenerate>
@@ -1136,6 +1129,16 @@ SimpleStackBasedCogit >> genDoubleFailIfZeroArgRcvr: rcvrReg arg: argReg [
 	self ConvertR: TempReg Rd: DPFPReg2.
 	self CmpRd: DPFPReg2 Rd: argReg.
 	^self JumpFPEqual: 0
+]
+
+{ #category : 'bytecode generators' }
+SimpleStackBasedCogit >> genDuplicateStackBytecode [
+	"83		01010011	i i i i i i i i	Duplicate Stack Top (+ Extend A * 256)"
+
+	self MoveMw: extA * objectMemory wordSize r: SPReg R: TempReg.
+	extA := 0.
+	self PushR: TempReg.
+	^ 0
 ]
 
 { #category : 'bytecode generators' }
