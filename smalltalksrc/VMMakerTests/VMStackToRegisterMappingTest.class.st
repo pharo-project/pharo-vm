@@ -37,7 +37,7 @@ VMStackToRegisterMappingTest >> assertDuplicateStackExtBytecodeAt: extA [
 			           cogit extABytecode.
 			           cogit genDuplicateStackBytecode.
 			           cogit genReturnTopFromMethod ].
-	self assert: (cogit instVarNamed: 'extA') equals: 0.
+	self assert: cogit extA equals: 0.
 	self runFrom: address until: callerAddress.
 	self
 		assert: machineSimulator receiverRegisterValue

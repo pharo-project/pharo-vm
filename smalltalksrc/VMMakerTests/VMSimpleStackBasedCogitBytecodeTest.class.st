@@ -26,7 +26,7 @@ VMSimpleStackBasedCogitBytecodeTest >> assertDuplicateStackExtBytecodeAt: extA [
 	address := self compile: [
 			           cogit extABytecode.
 			           cogit genDuplicateStackBytecode ].
-	self assert: (cogit instVarNamed: 'extA') equals: 0.
+	self assert: cogit extA equals: 0.
 	self runFrom: address until: self getLastAddress.
 
 	self assert: self popAddress equals: (values at: extA + 1).

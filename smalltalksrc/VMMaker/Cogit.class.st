@@ -5911,6 +5911,11 @@ Cogit >> expectedPICPrototype: aPIC [
 	^ errors
 ]
 
+{ #category : 'accessing' }
+Cogit >> extA [
+	^ extA
+]
+
 { #category : 'bytecode generators' }
 Cogit >> extABytecode [
 	"224		11100000	aaaaaaaa	Extend A (Ext A = Ext A prev * 256 + Ext A)"
