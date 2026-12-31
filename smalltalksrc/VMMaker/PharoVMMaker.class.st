@@ -101,6 +101,17 @@ PharoVMMaker class >> withCoInterpreter [
 ]
 
 { #category : 'generation' }
+PharoVMMaker >> answeringConfirmationsDo: aBlock [
+	"The generation runs unattended, e.g. from CMake in a headless image.
+	 VMMaker asks for confirmation before regenerating a file that is newer than the translated classes.
+	 Answer yes instead of waiting for a dialog that nobody can answer."
+
+	^ aBlock
+		  on: ConfirmationRequest
+		  do: [ :request | request resume: true ]
+]
+
+{ #category : 'generation' }
 PharoVMMaker >> generate: interpreterClass memoryManager: memoryManager [
 
 	self generate: interpreterClass memoryManager: memoryManager compilerClass: StackToRegisterMappingCogit
@@ -129,7 +140,7 @@ PharoVMMaker >> generate: interpreterClass memoryManager: memoryManager compiler
 
 	platformDirectory := self platformDirectoryFor: memoryManager.
 
-	[
+	self answeringConfirmationsDo: [ [
 		vmmaker := VMMaker
 			           makerFor: interpreterClass
 			           and: compilerClass
@@ -155,7 +166,7 @@ PharoVMMaker >> generate: interpreterClass memoryManager: memoryManager compiler
 			generateInterpreterFile;
 			generateCogitFiles.
 		generatePlugins ifTrue: [ vmmaker generateExternalPlugins ] ]
-		valueSupplyingAnswer: true
+		valueSupplyingAnswer: true ]
 ]
 
 { #category : 'generation' }
