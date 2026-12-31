@@ -987,7 +987,7 @@ Cogit class >> initializePrimitiveTable [
 		"(115 primitiveChangeClass)"					"Blue Book: primitiveOopsLeft"
 		"(116 primitiveFlushCacheByMethod)"
 		(117 genNonImplementedPrimitive -1 #maycallback) "primitiveExternalCall"
-		"(118 primitiveDoPrimitiveWithArgs)"
+		(118 genNonImplementedPrimitive -1 #maycallback) "primitiveDoPrimitiveWithArgs"
 		"(119 primitiveFlushCacheSelective)"
 		(120 genNonImplementedPrimitive -1 #maycallback) "primitiveFFICall"
 

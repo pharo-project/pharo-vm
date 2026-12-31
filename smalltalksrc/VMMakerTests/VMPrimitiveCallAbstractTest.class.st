@@ -105,6 +105,16 @@ VMPrimitiveCallAbstractTest >> methodThatCallNamedPrimitiveCounting: anArg [
 ]
 
 { #category : 'methods under test' }
+VMPrimitiveCallAbstractTest >> methodThatCallPrimitive118: aPrimitiveIndex withArgs: anArray [
+
+	"This method is used to test the invocation of a primitive through primitive 118,
+	as ProtoObject>>#tryPrimitive:withArgs: does."
+	<primitive: 118>
+	
+	^ 42
+]
+
+{ #category : 'methods under test' }
 VMPrimitiveCallAbstractTest >> methodThatCallPrimitive159 [
 
 	<primitive: 159>
