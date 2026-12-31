@@ -215,6 +215,8 @@ Class {
 		'realCECallCogCodePopReceiverAndClassRegs',
 		'trampolineTableIndex',
 		'trampolineAddresses',
+		'uncoggableMethods',
+		'numUncoggableMethods',
 		'objectReferencesInRuntime',
 		'runtimeObjectRefIndex',
 		'cFramePointerInUse',
@@ -515,6 +517,8 @@ Cogit class >> declareCVarsIn: aCCodeGenerator [
 	aCCodeGenerator
 		var: #trampolineAddresses
 		declareC: 'static char *trampolineAddresses[NumTrampolines*2]';
+		var: #uncoggableMethods
+		declareC: 'static sqInt uncoggableMethods[NumUncoggableMethods]';
 		var: #objectReferencesInRuntime
 		declareC:
 			'static usqInt objectReferencesInRuntime[NumObjRefsInRuntime+1]';
@@ -825,6 +829,8 @@ Cogit class >> initializeMiscConstants [
 	MaxLiteralCountForCompile := InitializationOptions at: #MaxLiteralCountForCompile ifAbsent: [60].
 	"we special-case 0, 1 & 2 argument sends, N is numArgs >= 3"
 	NumSendTrampolines := 4.
+	"The size of the table of the methods that cannot be compiled, which is kept at most half full; a power of two.  See rememberUncoggable:"
+	NumUncoggableMethods := 1024.
 	"Currently not even the ceImplicitReceiverTrampoline contains object references."
 	NumObjRefsInRuntime := 0.
 	"6 is a fine number for the max number of PCI entries.  8 is too large."
@@ -4268,7 +4274,9 @@ Cogit >> cog: aMethodObj selector: aSelectorOop [
 	<var: #cogMethod type: #'CogMethod *'>
 	(self exclude: aMethodObj selector: aSelectorOop) ifTrue:
 		[^nil].
-	
+	(self isUncoggable: aMethodObj) ifTrue:
+		[^nil].
+
 	startTime := coInterpreter ioUTCMicrosecondsNow.		
 	
 	self deny: (coInterpreter methodHasCogMethod: aMethodObj).
@@ -4284,8 +4292,9 @@ Cogit >> cog: aMethodObj selector: aSelectorOop [
 	receiverTags := objectMemory receiverTagBitsForMethod: methodObj.
 	cogMethod := self compileCogMethod: aSelectorOop.
 	(cogMethod asInteger between: MaxNegativeErrorCode and: -1) ifTrue:
-		[cogMethod asInteger = InsufficientCodeSpace ifTrue:
-			[coInterpreter callForCogCompiledCodeCompaction].
+		[cogMethod asInteger = InsufficientCodeSpace
+			ifTrue: [coInterpreter callForCogCompiledCodeCompaction]
+			ifFalse: [self rememberUncoggable: aMethodObj].
 		 ^nil].
 		
 	statCompileMethodCount := statCompileMethodCount + 1.
@@ -4473,7 +4482,9 @@ Cogit >> cogFullBlockMethod: aMethodObj numCopied: numCopied [
 
 	(self exclude: aMethodObj) ifTrue:
 		[^nil].
-	
+	(self isUncoggable: aMethodObj) ifTrue:
+		[^nil].
+
 	startTime := coInterpreter ioUTCMicrosecondsNow.	
 	objectRepresentation ensureNoForwardedLiteralsIn: aMethodObj.
 	ultimateLiteral := coInterpreter ultimateLiteralOf: aMethodObj.
@@ -4487,8 +4498,9 @@ Cogit >> cogFullBlockMethod: aMethodObj numCopied: numCopied [
 	receiverTags := objectMemory receiverTagBitsForMethod: methodObj.
 	cogMethod := self compileCogFullBlockMethod: numCopied.
 	(cogMethod asInteger between: MaxNegativeErrorCode and: -1) ifTrue:
-		[cogMethod asInteger = InsufficientCodeSpace ifTrue:
-			[coInterpreter callForCogCompiledCodeCompaction].
+		[cogMethod asInteger = InsufficientCodeSpace
+			ifTrue: [coInterpreter callForCogCompiledCodeCompaction]
+			ifFalse: [self rememberUncoggable: aMethodObj].
 		 ^nil].
 
 	statCompileFullBlockCount := statCompileFullBlockCount + 1.
@@ -4712,6 +4724,8 @@ Cogit >> cogit [
 Cogit >> cogitPostGCAction: gcMode [
 
 	<api>
+	"Methods may have moved, died or been swapped."
+	self forgetUncoggableMethods.
 	(gcMode = GCModeFull and: [ 
 		 objectRepresentation allYoungObjectsAgeInFullGC ]) ifTrue: [ 
 		methodZone voidYoungReferrersPostTenureAll ].
@@ -6264,6 +6278,34 @@ Cogit >> followMethodReferencesInPIC: aPIC [
 			[refersToYoung := true].
 		pc := pc + picCaseSize].
 	^refersToYoung
+]
+
+{ #category : 'jit - api' }
+Cogit >> forgetUncoggable: aMethodObj [
+	"Forget that aMethodObj could not be compiled, if that is remembered.  Its
+	 slot is not emptied but marked, with a value that is not the address of an
+	 object, so that the probes for the methods stored after it still pass it."
+	<inline: false>
+	| index remembered |
+	numUncoggableMethods = 0 ifTrue: [^self].
+	index := self uncoggableIndexOf: aMethodObj.
+	[(remembered := uncoggableMethods at: index) = 0] whileFalse:
+		[remembered = aMethodObj ifTrue:
+			[uncoggableMethods at: index put: 1.
+			 ^self].
+		 index := index + 1 bitAnd: NumUncoggableMethods - 1]
+]
+
+{ #category : 'jit - api' }
+Cogit >> forgetUncoggableMethods [
+	"Forget every method remembered by rememberUncoggable:.  The table holds
+	 object addresses that the garbage collector neither traces nor updates, so
+	 it must be emptied whenever objects may move, die or change identity."
+	<inline: false>
+	numUncoggableMethods = 0 ifTrue: [^self].
+	0 to: NumUncoggableMethods - 1 do:
+		[:i| uncoggableMethods at: i put: 0].
+	numUncoggableMethods := 0
 ]
 
 { #category : 'simulation only' }
@@ -8431,6 +8473,20 @@ Cogit >> isTrampolineArgConstant: n [
 	"Test for true and false and 0 to N encoded via trampolineArgConstant:"
 	<inline: true>
 	^n < NoReg
+]
+
+{ #category : 'jit - api' }
+Cogit >> isUncoggable: aMethodObj [
+	"Answer if an attempt to compile aMethodObj has failed for a reason that
+	 trying again will not change.  See rememberUncoggable:"
+	<inline: false>
+	| index remembered |
+	numUncoggableMethods = 0 ifTrue: [^false].
+	index := self uncoggableIndexOf: aMethodObj.
+	[(remembered := uncoggableMethods at: index) = 0] whileFalse:
+		[remembered = aMethodObj ifTrue: [^true].
+		 index := index + 1 bitAnd: NumUncoggableMethods - 1].
+	^false
 ]
 
 { #category : 'disassembly' }
@@ -10985,6 +11041,35 @@ Cogit >> remapMaybeObjRefInPICAt: mcpc [
 	^objectMemory getMemoryMap isYoungObject: subject
 ]
 
+{ #category : 'jit - api' }
+Cogit >> rememberUncoggable: aMethodObj [
+	"Remember that aMethodObj cannot be compiled: it is too big, or it contains
+	 something the JIT does not handle.  Nothing else records this, and the
+	 interpreter asks for the method to be compiled each time it activates it;
+	 without this memory every activation would compile the method up to the
+	 point of failure, which for a method that is found too big only once its
+	 machine code has been generated is the whole compilation.
+
+	 The memory is a table of method addresses, hashed by address with linear
+	 probing.  It is never more than half full, so a probe always ends at an
+	 empty slot; when it reaches half it is emptied and starts again, which
+	 costs each method still in use one more refused compilation.  It is also
+	 emptied when objects may move (any GC or become:), and a method is taken
+	 out of it when the image flushes that method, as it does after changing
+	 one in place.  Failures for lack of code space are not remembered since
+	 they are not a property of the method.  aMethodObj must not be in the
+	 table already."
+	<inline: false>
+	| index |
+	numUncoggableMethods >= (NumUncoggableMethods / 2) ifTrue:
+		[self forgetUncoggableMethods].
+	index := self uncoggableIndexOf: aMethodObj.
+	[(uncoggableMethods at: index) = 0] whileFalse:
+		[index := index + 1 bitAnd: NumUncoggableMethods - 1].
+	uncoggableMethods at: index put: aMethodObj.
+	numUncoggableMethods := numUncoggableMethods + 1
+]
+
 { #category : 'translation support' }
 Cogit >> reportError: anInteger [
 	<cmacro: '(n) warning("compilation error")'>
@@ -11230,6 +11315,9 @@ Cogit >> setInterpreter: aCoInterpreter [
 	trampolineAddresses := CArrayAccessor on:
 		                       (Array new: NumTrampolines * 2).
 	trampolineTableIndex := 0.
+	uncoggableMethods := CArrayAccessor on:
+		                     (Array new: NumUncoggableMethods withAll: 0).
+	numUncoggableMethods := 0.
 
 	extA := numExtB := extB := 0.
 
@@ -11652,6 +11740,14 @@ Cogit >> trampolineName: routinePrefix numRegArgs: numArgs [
 	^self trampolineName: routinePrefix numArgs: numArgs limit: self numRegArgs
 ]
 
+{ #category : 'jit - api' }
+Cogit >> uncoggableIndexOf: aMethodObj [
+	"Answer where the probes for aMethodObj start in uncoggableMethods.
+	 Objects are at least two allocation units apart."
+	<inline: true>
+	^aMethodObj >> 4 bitAnd: NumUncoggableMethods - 1
+]
+
 { #category : 'bytecode generators' }
 Cogit >> unknownBytecode [
 	^EncounteredUnknownBytecode
@@ -11898,6 +11994,8 @@ Cogit >> unlinkSendsTo: targetMethodObject andFreeIf: freeIfTrue [
 	| cogMethod targetMethod freedPIC |
 	<var: #cogMethod type: #'CogMethod *'>
 	<var: #targetMethod type: #'CogMethod *'>
+	"The image flushes a method it has changed in place; what could not be compiled may be compilable now."
+	self forgetUncoggable: targetMethodObject.
 	((objectMemory isOopCompiledMethod: targetMethodObject)
 	and: [coInterpreter methodHasCogMethod: targetMethodObject]) ifFalse:
 		[^self].
