@@ -105,11 +105,41 @@ VMPrimitiveCallAbstractTest >> methodThatCallNamedPrimitiveCounting: anArg [
 ]
 
 { #category : 'methods under test' }
+VMPrimitiveCallAbstractTest >> methodThatCallPrimitive14: anArg [
+
+	"primitiveBitAnd. In a SmallInteger method the JIT generates a machine code version
+	for SmallInteger arguments and falls back on the interpreter primitive for the others"
+	<primitive: 14>
+
+	^ 42
+]
+
+{ #category : 'methods under test' }
 VMPrimitiveCallAbstractTest >> methodThatCallPrimitive159 [
 
 	<primitive: 159>
 
 	^ 42 
+]
+
+{ #category : 'methods under test' }
+VMPrimitiveCallAbstractTest >> methodThatCallPrimitive15: anArg [
+
+	"primitiveBitOr. In a SmallInteger method the JIT generates a machine code version
+	for SmallInteger arguments and falls back on the interpreter primitive for the others"
+	<primitive: 15>
+
+	^ 42
+]
+
+{ #category : 'methods under test' }
+VMPrimitiveCallAbstractTest >> methodThatCallPrimitive16: anArg [
+
+	"primitiveBitXor. In a SmallInteger method the JIT generates a machine code version
+	for SmallInteger arguments and falls back on the interpreter primitive for the others"
+	<primitive: 16>
+
+	^ 42
 ]
 
 { #category : 'methods under test' }
