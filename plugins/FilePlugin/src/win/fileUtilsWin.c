@@ -55,7 +55,7 @@ fileHandleType(HANDLE fdHandle) {
            return -1;
    }
 
-   nameinfo = malloc(size);
+   nameinfo = malloc(size + sizeof(WCHAR));
    if (nameinfo == NULL) {
        return -1;
    }
@@ -70,9 +70,10 @@ fileHandleType(HANDLE fdHandle) {
            free(nameinfo);
            return 4;
        }
-       else
+       else {
            free(nameinfo);
            return 2; //else it is just a standard pipe
+       }
    }
    free(nameinfo);
    return -1;
