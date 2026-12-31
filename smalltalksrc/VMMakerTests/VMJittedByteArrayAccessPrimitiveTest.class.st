@@ -1112,6 +1112,29 @@ VMJittedByteArrayAccessPrimitiveTest >> testPrimitiveStorePointerStoresValue [
 ]
 
 { #category : 'tests - store integers' }
+VMJittedByteArrayAccessPrimitiveTest >> testPrimitiveStoreUInt16AnswersValue [
+
+	| value |
+
+	value := 16r1122.
+
+	self genPrimitive: #StoreUInt16.
+	
+	self newReceiver.
+	
+	self 
+		executePrimitiveWithReceiver: receiver
+		withArgument: (self memory integerObjectOf: 0)
+		and: (self memory integerObjectOf: value). 
+	
+	"As the interpreter's primitive and the other integer stores do"
+	self
+		assert: machineSimulator receiverRegisterValue
+		equals: (self memory integerObjectOf: value).
+
+]
+
+{ #category : 'tests - store integers' }
 VMJittedByteArrayAccessPrimitiveTest >> testPrimitiveStoreUInt16StoresValue [
 
 	| expectedValue |

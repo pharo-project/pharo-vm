@@ -2158,6 +2158,8 @@ CogObjectRepresentationForSpur >> genPrimitiveStoreUInt16IntoBytes [
 		jumpNonSmallInteger := self genJumpNotSmallInteger: valueOop scratchReg: TempReg.
 		cogit CmpCq: 0 R: valueOop.
 		jumpNegative := cogit JumpLess: 0.
+
+		cogit MoveR: valueOop R: ReceiverResultReg.
 	
 		self genConvertSmallIntegerToIntegerInReg: valueOop.
 		cogit MoveR: valueOop M16: 0 r: destPointer.
@@ -2174,6 +2176,8 @@ CogObjectRepresentationForSpur >> genPrimitiveStoreUInt16IntoExternalAddress [
 		jumpNonSmallInteger := self genJumpNotSmallInteger: valueOop scratchReg: TempReg.
 		cogit CmpCq: 0 R: valueOop.
 		jumpNegative := cogit JumpLess: 0.
+
+		cogit MoveR: valueOop R: ReceiverResultReg.
 	
 		self genConvertSmallIntegerToIntegerInReg: valueOop.
 		cogit MoveR: valueOop M16: 0 r: destPointer.
