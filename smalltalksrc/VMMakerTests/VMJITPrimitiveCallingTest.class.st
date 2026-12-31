@@ -21,6 +21,28 @@ VMJITPrimitiveCallingTest >> initStack [
 
 ]
 
+{ #category : 'helpers' }
+VMJITPrimitiveCallingTest >> jitSmallIntegerMethod: aHostCompiledMethod [
+
+	"JIT the method as if it were installed in SmallInteger,
+	so the machine code version of its primitive is generated"
+	| classAssociation |
+
+	classAssociation := self newObjectWithSlots: 2.
+	memory
+		storePointer: ValueIndex
+		ofObject: classAssociation
+		withValue: self setSmallIntegerClassIntoClassTable.
+
+	"The method class is the value of the association in the last literal.
+	The builder indexes the literals from 0"
+	methodBuilder
+		fillFromPharoMethod: aHostCompiledMethod;
+		literalAt: aHostCompiledMethod numLiterals - 1 put: classAssociation.
+
+	^ cogit cog: methodBuilder buildMethod selector: memory nilObject
+]
+
 { #category : 'running' }
 VMJITPrimitiveCallingTest >> setUp [
 	super setUp.
@@ -94,6 +116,115 @@ VMJITPrimitiveCallingTest >> testCallingNamedPrimitivesTakingTracesReturnsValidR
 		returnAddress: callerAddress.
 	
 	self assert: machineSimulator receiverRegisterValue equals: (memory integerObjectOf: 2)
+]
+
+{ #category : 'tests - machine code primitive with fallback' }
+VMJITPrimitiveCallingTest >> testCallingPrimitiveBitAndWithInvalidArgumentExecutesFallbackCode [
+
+	| callingMethod |
+
+	callingMethod := self jitSmallIntegerMethod: (self findMethod: #methodThatCallPrimitive14:).
+
+	self initStack.
+
+	"Neither the machine code version nor the interpreter primitive accepts nil"
+	self
+		callCogMethod: callingMethod
+		receiver: (memory integerObjectOf: 16r1234)
+		arguments: { memory nilObject }
+		returnAddress: callerAddress.
+
+	self assert: machineSimulator receiverRegisterValue equals: (memory integerObjectOf: 42)
+]
+
+{ #category : 'tests - machine code primitive with fallback' }
+VMJITPrimitiveCallingTest >> testCallingPrimitiveBitAndWithLargePositiveIntegerArgumentCallsTheInterpreterPrimitive [
+
+	| callingMethod argument |
+
+	callingMethod := self jitSmallIntegerMethod: (self findMethod: #methodThatCallPrimitive14:).
+
+	self initStack.
+
+	"The machine code version only handles SmallIntegers.
+	The interpreter primitive also accepts a LargePositiveInteger that fits in a machine word"
+	argument := (1 << (self wordSize * 8)) - 1.
+
+	self
+		callCogMethod: callingMethod
+		receiver: (memory integerObjectOf: 16r1234)
+		arguments: { memory positiveMachineIntegerFor: argument }
+		returnAddress: callerAddress.
+
+	self
+		assert: (memory positiveMachineIntegerValueOf: machineSimulator receiverRegisterValue)
+		equals: 16r1234
+]
+
+{ #category : 'tests - machine code primitive with fallback' }
+VMJITPrimitiveCallingTest >> testCallingPrimitiveBitAndWithSmallIntegerArgumentReturnsSmallInteger [
+
+	| callingMethod |
+
+	callingMethod := self jitSmallIntegerMethod: (self findMethod: #methodThatCallPrimitive14:).
+
+	self initStack.
+
+	self
+		callCogMethod: callingMethod
+		receiver: (memory integerObjectOf: 16r1234)
+		arguments: { memory integerObjectOf: 16rFF }
+		returnAddress: callerAddress.
+
+	self assert: machineSimulator receiverRegisterValue equals: (memory integerObjectOf: 16r34)
+]
+
+{ #category : 'tests - machine code primitive with fallback' }
+VMJITPrimitiveCallingTest >> testCallingPrimitiveBitOrWithLargePositiveIntegerArgumentCallsTheInterpreterPrimitive [
+
+	| callingMethod argument |
+
+	callingMethod := self jitSmallIntegerMethod: (self findMethod: #methodThatCallPrimitive15:).
+
+	self initStack.
+
+	"The machine code version only handles SmallIntegers.
+	The interpreter primitive also accepts a LargePositiveInteger that fits in a machine word"
+	argument := memory maxSmallInteger + 1.
+
+	self
+		callCogMethod: callingMethod
+		receiver: (memory integerObjectOf: 16r1234)
+		arguments: { memory positiveMachineIntegerFor: argument }
+		returnAddress: callerAddress.
+
+	self
+		assert: (memory positiveMachineIntegerValueOf: machineSimulator receiverRegisterValue)
+		equals: (memory maxSmallInteger + 1) + 16r1234
+]
+
+{ #category : 'tests - machine code primitive with fallback' }
+VMJITPrimitiveCallingTest >> testCallingPrimitiveBitXorWithLargePositiveIntegerArgumentCallsTheInterpreterPrimitive [
+
+	| callingMethod argument |
+
+	callingMethod := self jitSmallIntegerMethod: (self findMethod: #methodThatCallPrimitive16:).
+
+	self initStack.
+
+	"The machine code version only handles SmallIntegers.
+	The interpreter primitive also accepts a LargePositiveInteger that fits in a machine word"
+	argument := (1 << (self wordSize * 8)) - 1.
+
+	self
+		callCogMethod: callingMethod
+		receiver: (memory integerObjectOf: 16r1234)
+		arguments: { memory positiveMachineIntegerFor: argument }
+		returnAddress: callerAddress.
+
+	self
+		assert: (memory positiveMachineIntegerValueOf: machineSimulator receiverRegisterValue)
+		equals: argument - 16r1234
 ]
 
 { #category : 'tests - run on smalltalk stack' }

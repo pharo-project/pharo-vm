@@ -664,7 +664,8 @@ VMJittedGeneralPrimitiveTest >> testPrimitiveBitAndDoesCompileForSmallIntegerRec
 	self compile: [ 
 		result := cogit objectRepresentation genPrimitiveBitAnd ].
 
-	self assert: result equals: CompletePrimitive
+	"The generated code handles SmallIntegers; the interpreter primitive is the fallback for the rest."
+	self assert: result equals: 0
 ]
 
 { #category : 'tests - primitiveBitAnd/Or' }
@@ -724,7 +725,8 @@ VMJittedGeneralPrimitiveTest >> testPrimitiveBitOrDoesCompileForSmallIntegerRece
 	self compile: [ 
 		result := cogit objectRepresentation genPrimitiveBitOr ].
 
-	self assert: result equals: CompletePrimitive
+	"The generated code handles SmallIntegers; the interpreter primitive is the fallback for the rest."
+	self assert: result equals: 0
 ]
 
 { #category : 'tests - primitiveBitAnd/Or' }
@@ -946,7 +948,8 @@ VMJittedGeneralPrimitiveTest >> testPrimitiveBitXorDoesCompileForSmallIntegerRec
 	self compile: [ 
 		result := cogit objectRepresentation genPrimitiveBitXor ].
 
-	self assert: result equals: CompletePrimitive
+	"The generated code handles SmallIntegers; the interpreter primitive is the fallback for the rest."
+	self assert: result equals: 0
 ]
 
 { #category : 'tests - primitiveBitXor' }

@@ -581,7 +581,9 @@ CogObjectRepresentation >> genPrimitiveBitAnd [
 	cogit AndR: Arg0Reg R: ReceiverResultReg.
 	cogit genPrimReturn.
 	jumpNotSI jmpTarget: cogit Label.
-	^CompletePrimitive
+	"The interpreter primitive also accepts LargePositiveIntegers that fit in a machine word,
+	 so fall back on it when the argument is not a SmallInteger."
+	^0
 ]
 
 { #category : 'primitive generators' }
@@ -596,7 +598,9 @@ CogObjectRepresentation >> genPrimitiveBitOr [
 	cogit OrR: Arg0Reg R: ReceiverResultReg.
 	cogit genPrimReturn.
 	jumpNotSI jmpTarget: cogit Label.
-	^CompletePrimitive
+	"The interpreter primitive also accepts LargePositiveIntegers that fit in a machine word,
+	 so fall back on it when the argument is not a SmallInteger."
+	^0
 ]
 
 { #category : 'primitive generators' }
@@ -682,7 +686,9 @@ CogObjectRepresentation >> genPrimitiveBitXor [
 	cogit XorR: Arg0Reg R: ReceiverResultReg.
 	cogit genPrimReturn.
 	jumpNotSI jmpTarget: cogit Label.
-	^CompletePrimitive
+	"The interpreter primitive also accepts LargePositiveIntegers that fit in a machine word,
+	 so fall back on it when the argument is not a SmallInteger."
+	^0
 ]
 
 { #category : 'primitive generators' }
