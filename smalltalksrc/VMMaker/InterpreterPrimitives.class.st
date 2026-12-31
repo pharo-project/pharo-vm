@@ -3804,7 +3804,7 @@ InterpreterPrimitives >> primitiveStringReplace [
 		<primitive: 105>"
 
 	<inline: true>
-	| array start stop repl replStart arrayFmt arrayLength arrayInstSize replFmt replLength replInstSize srcDelta |
+	| array start stop repl replStart arrayFmt arrayLength arrayInstSize replFmt replLength replInstSize srcDelta bytesMoved |
 	array := self stackValue: 4.
 	start := self stackValue: 3.
 	stop := self stackValue: 2.
@@ -3899,12 +3899,30 @@ InterpreterPrimitives >> primitiveStringReplace [
 				ifTrue: [ "8 & 16-bit word type objects"
 					arrayFmt >= objectMemory firstByteFormat
 						ifTrue: [ "byte-type objects"
-							start - 1 to: stop - 1 do: [ :i | 
-								objectMemory
-									storeByte: i
-									ofObject: array
-									withValue:
-									(objectMemory fetchByte: srcDelta + i ofObject: repl) ] ]
+							"Copying forwards one byte at a time, as below, gives what memmove gives,
+							 unless the destination starts inside the source in the same object: then
+							 bytes that were just written are read again. Only that case needs the loop."
+							bytesMoved := false.
+							self
+								cCode: [
+									(array ~= repl or: [
+										 srcDelta >= 0 or: [ srcDelta negated > (stop - start) ] ]) ifTrue: [
+										self
+											memmove:
+											(array + objectMemory baseHeaderSize + start - 1) asVoidPointer
+											_:
+											(repl + objectMemory baseHeaderSize + srcDelta + start - 1)
+												asVoidPointer
+											_: stop - start + 1.
+										bytesMoved := true ] ]
+								inSmalltalk: [  ].
+							bytesMoved ifFalse: [
+								start - 1 to: stop - 1 do: [ :i |
+									objectMemory
+										storeByte: i
+										ofObject: array
+										withValue:
+										(objectMemory fetchByte: srcDelta + i ofObject: repl) ] ] ]
 						ifFalse: [ "short type objects"
 							start - 1 to: stop - 1 do: [ :i | 
 								objectMemory
