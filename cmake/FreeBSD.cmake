@@ -4,8 +4,8 @@ set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wl,-z,wxneeded,-rpath=. -I/usr/local/includ
 set(PHARO_BIN_LOCATION "default" CACHE STRING "The default location of the PHARO bin, used by the launch.sh.in")
 
 if(${PHARO_BIN_LOCATION} STREQUAL "default")
-	set(PHARO_BIN_IN_ROOT "`/usr/bin/dirname \"\$0\"`/libexec")
-	set(PHARO_BIN_IN_BIN "`/usr/bin/dirname \"\$0\"`/../libexec")
+	set(PHARO_BIN_IN_ROOT "`dirname \"\$0\"`/libexec")
+	set(PHARO_BIN_IN_BIN "`dirname \"\$0\"`/../libexec")
 else()
 	set(PHARO_BIN_IN_ROOT ${PHARO_BIN_LOCATION})
 	set(PHARO_BIN_IN_BIN ${PHARO_BIN_LOCATION})
