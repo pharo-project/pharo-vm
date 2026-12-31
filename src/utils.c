@@ -305,34 +305,46 @@ char* getImageArgument(int index){
 
 static void
 copyParams(int newCount, const char** newParams, int* oldCount, char*** old){
-	int i;
+	int i, j;
+	char** copied;
 	//Releasing the old params
 	if(*oldCount > 0){
 		for(i=0; i < *oldCount; i++){
 			free((*old)[i]);
 		}
 		free(*old);
+		*old = NULL;
 		*oldCount = 0;
 	}
 
-	if(newCount==0) return;
+	if(newCount <= 0) return;
 
-	*oldCount = newCount;
-	*old = (char**)malloc(sizeof(char*) * newCount);
+	copied = (char**)malloc(sizeof(char*) * newCount);
+	if(!copied) return;
 
 	for(i=0; i < newCount; i++){
-		int oldSize = strlen(newParams[i]) + 1;
-		(*old)[i] = (char*)malloc(oldSize);
+		size_t oldSize = strlen(newParams[i]) + 1;
+		copied[i] = (char*)malloc(oldSize);
+		if(!copied[i]){
+			for(j = 0; j < i; j++){
+				free(copied[j]);
+			}
+			free(copied);
+			return;
+		}
 #ifdef _WIN32
 		/*
 		* Unsafe version of deprecated strcpy for compatibility
 		* - does not check error code
 		*/
-		strcpy_s((*old)[i], oldSize, newParams[i]);
+		strcpy_s(copied[i], oldSize, newParams[i]);
 #else
-		strcpy((*old)[i], newParams[i]);
+		strcpy(copied[i], newParams[i]);
 #endif
 	}
+
+	*old = copied;
+	*oldCount = newCount;
 }
 
 void
