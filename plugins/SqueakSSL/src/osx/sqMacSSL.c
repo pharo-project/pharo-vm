@@ -458,6 +458,9 @@ sqInt sqCreateSSL(void)
 
 
     ssl = calloc(1, sizeof(sqSSL));
+    if (ssl == NULL) {
+        return 0;
+    }
     ssl->loglevel = 0;
 
     /* Find a free handle */
@@ -470,8 +473,13 @@ sqInt sqCreateSSL(void)
     if (handle >= handleMax) {
         const int delta = 100;
         /* Resize the handle buffer */
-        handleBuf = (sqSSL**)realloc(handleBuf,
-                                     (handleMax + delta) * sizeof(sqSSL*));
+        sqSSL** newHandleBuf = (sqSSL**)realloc(handleBuf,
+                                                (handleMax + delta) * sizeof(sqSSL*));
+        if (newHandleBuf == NULL) {
+            free(ssl);
+            return 0;
+        }
+        handleBuf = newHandleBuf;
         for (int i = handleMax; i < handleMax + delta; i++) {
             handleBuf[i] = NULL;
         }
@@ -788,6 +796,9 @@ sqInt sqSetStringPropertySSL(sqInt handle, int propID, char* propName,
 
     if (propLen) {
         property = malloc(propLen + 1);
+        if (property == NULL) {
+            return 0;
+        }
         memcpy(property, propName, propLen);
         property[propLen] = '\0';
     }
