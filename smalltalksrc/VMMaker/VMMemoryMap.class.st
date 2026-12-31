@@ -312,12 +312,17 @@ VMMemoryMap >> calculateMaskToUse [
 		ifTrue: [ memoryMapConfiguration oldSpaceInitialAddress ]
 		ifFalse: [ oldSpaceStart ].
 
-	newSpaceLast := oldSpaceFirst - 1.
-
 	oldSpaceLimit := oldSpaceFirst = memoryMapConfiguration oldSpaceInitialAddress
 		ifTrue: [ memoryMapConfiguration permSpaceInitialAddress ]
 		ifFalse: [ self nextPowerOfTwoAfter: oldSpaceFirst ].
 	oldSpaceLast := oldSpaceLimit - 1.
+
+	"New space ends below the power of two that old space starts at or above.
+	 Its last address is not oldSpaceFirst - 1: when old space is above its
+	 configured address, e.g. at 2^40 + 1MB because 2^40 was taken, that would
+	 put the bit that tells old space from new space among the bits that vary
+	 inside new space, and both spaces would get the same mask."
+	newSpaceLast := ((self nextPowerOfTwoAfter: oldSpaceFirst) >> 1) - 1.
 	newSpaceMaskAttempt := self maskForObjectsFrom: newSpaceFirst to: newSpaceLast allOnes: allOnes.
 	oldSpaceMaskAttempt := self maskForObjectsFrom: oldSpaceFirst to: oldSpaceLast allOnes: allOnes.
 
@@ -329,6 +334,9 @@ VMMemoryMap >> calculateMaskToUse [
 	self newSpaceMask: (newSpaceFirst bitAnd: self spaceMaskToUse).
 	self oldSpaceMask: (oldSpaceFirst bitAnd: self spaceMaskToUse).
 	self permSpaceMask: (memoryMapConfiguration permSpaceInitialAddress bitAnd: self spaceMaskToUse).
+
+	self newSpaceMask = self oldSpaceMask
+		ifTrue: [ objectMemory error: 'Could not calculate mask to use to identify new/old/perm objects' ].
 ]
 
 { #category : 'private' }
