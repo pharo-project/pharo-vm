@@ -28,6 +28,34 @@ VMSimpleStackBasedCogitMegamorphicPICTest >> setUp [
 ]
 
 { #category : 'tests - PIC' }
+VMSimpleStackBasedCogitMegamorphicPICTest >> testHit [
+
+	"When the selector and the class of the receiver are in the method cache, the machine code finds
+	 the method there by itself. The method has no machine code: the PIC asks to interpret it."
+	| selector createdPic method class receiver |
+	selector := memory trueObject.
+	class := self newClassInOldSpaceWithSlots: 0 instSpec: memory nonIndexablePointerFormat.
+	receiver := self newObjectWithSlots: 0 classIndex: (memory ensureBehaviorHash: class).
+	method := methodBuilder newMethod buildMethod.
+	interpreter messageSelector: selector.
+	interpreter newMethod: method.
+	interpreter addNewMethodToCache: class.
+
+	createdPic := cogit cogMegamorphicICSelector: selector numArgs: 0.
+
+	cogit setCFramePointer: machineSimulator framePointerRegisterValue.
+	cogit setCStackPointer: machineSimulator stackPointerRegisterValue.
+	machineSimulator baseRegisterValue: cogit varBaseAddress.
+	machineSimulator receiverRegisterValue: receiver.
+
+	self
+		runFrom: createdPic asInteger + cogit entryOffset
+		until: (cogit picAbortTrampolineFor: 0).
+
+	self assert: machineSimulator sendNumberOfArgumentsRegisterValue equals: method
+]
+
+{ #category : 'tests - PIC' }
 VMSimpleStackBasedCogitMegamorphicPICTest >> testLookupExistingMegamorphicICReturnsPIC [
 
 	| selector createdPic |

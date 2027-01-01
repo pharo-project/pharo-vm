@@ -3347,7 +3347,7 @@ CogARMv8Compiler >> concretizeXorCwR [
 				exclusiveOrSize: 1
 				firstRegister: ConcreteIPReg
 				secondRegister: (operands at: 1)
-				destinationRegister: ConcreteIPReg).
+				destinationRegister: (operands at: 1)).
 	^ machineCodeSize := machineCodeSize + 4
 ]
 
