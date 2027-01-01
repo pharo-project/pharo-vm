@@ -5365,6 +5365,95 @@ VMPrimitiveTest >> testPrimitiveStringCompareWithTheSameSymbol [
 	self assert: interpreter stackTop equals: (memory integerObjectOf: 0)
 ]
 
+{ #category : 'tests - primitiveStringReplace' }
+VMPrimitiveTest >> testPrimitiveStringReplaceCopiesBytesFromAnotherObject [
+
+	| bytes source |
+	bytes := self new8BitIndexableOfSize: 16.
+	0 to: 15 do: [ :index | memory storeByte: index ofObject: bytes withValue: index + 1 ].
+	source := self new8BitIndexableOfSize: 16.
+	0 to: 15 do: [ :index | memory storeByte: index ofObject: source withValue: index + 101 ].
+
+	interpreter push: bytes.
+	interpreter push: (memory integerObjectOf: 3).
+	interpreter push: (memory integerObjectOf: 10).
+	interpreter push: source.
+	interpreter push: (memory integerObjectOf: 5).
+	interpreter argumentCount: 4.
+	interpreter primitiveStringReplace.
+
+	self deny: interpreter failed.
+	"Bytes 3 to 10 are the source's bytes 5 to 12; the others are untouched"
+	#( 1 2 105 106 107 108 109 110 111 112 11 12 13 14 15 16 ) doWithIndex: [ :each :index |
+		self assert: (memory fetchByte: index - 1 ofObject: bytes) equals: each ]
+]
+
+{ #category : 'tests - primitiveStringReplace' }
+VMPrimitiveTest >> testPrimitiveStringReplaceInTheSameObjectTowardsTheEndRepeatsTheBytesInBetween [
+
+	| bytes source |
+	bytes := self new8BitIndexableOfSize: 16.
+	0 to: 15 do: [ :index | memory storeByte: index ofObject: bytes withValue: index + 1 ].
+	source := bytes.
+
+	interpreter push: bytes.
+	interpreter push: (memory integerObjectOf: 5).
+	interpreter push: (memory integerObjectOf: 12).
+	interpreter push: source.
+	interpreter push: (memory integerObjectOf: 1).
+	interpreter argumentCount: 4.
+	interpreter primitiveStringReplace.
+
+	self deny: interpreter failed.
+	"The copy goes forwards one byte at a time, so it reads bytes it has just written"
+	#( 1 2 3 4 1 2 3 4 1 2 3 4 13 14 15 16 ) doWithIndex: [ :each :index |
+		self assert: (memory fetchByte: index - 1 ofObject: bytes) equals: each ]
+]
+
+{ #category : 'tests - primitiveStringReplace' }
+VMPrimitiveTest >> testPrimitiveStringReplaceInTheSameObjectTowardsTheEndWithoutOverlap [
+
+	| bytes source |
+	bytes := self new8BitIndexableOfSize: 16.
+	0 to: 15 do: [ :index | memory storeByte: index ofObject: bytes withValue: index + 1 ].
+	source := bytes.
+
+	interpreter push: bytes.
+	interpreter push: (memory integerObjectOf: 9).
+	interpreter push: (memory integerObjectOf: 16).
+	interpreter push: source.
+	interpreter push: (memory integerObjectOf: 1).
+	interpreter argumentCount: 4.
+	interpreter primitiveStringReplace.
+
+	self deny: interpreter failed.
+	"Bytes 9 to 16 are what bytes 1 to 8 were"
+	#( 1 2 3 4 5 6 7 8 1 2 3 4 5 6 7 8 ) doWithIndex: [ :each :index |
+		self assert: (memory fetchByte: index - 1 ofObject: bytes) equals: each ]
+]
+
+{ #category : 'tests - primitiveStringReplace' }
+VMPrimitiveTest >> testPrimitiveStringReplaceInTheSameObjectTowardsTheStart [
+
+	| bytes source |
+	bytes := self new8BitIndexableOfSize: 16.
+	0 to: 15 do: [ :index | memory storeByte: index ofObject: bytes withValue: index + 1 ].
+	source := bytes.
+
+	interpreter push: bytes.
+	interpreter push: (memory integerObjectOf: 1).
+	interpreter push: (memory integerObjectOf: 8).
+	interpreter push: source.
+	interpreter push: (memory integerObjectOf: 5).
+	interpreter argumentCount: 4.
+	interpreter primitiveStringReplace.
+
+	self deny: interpreter failed.
+	"Bytes 1 to 8 are what bytes 5 to 12 were"
+	#( 5 6 7 8 9 10 11 12 9 10 11 12 13 14 15 16 ) doWithIndex: [ :each :index |
+		self assert: (memory fetchByte: index - 1 ofObject: bytes) equals: each ]
+]
+
 { #category : 'tests - primitiveSubtract' }
 VMPrimitiveTest >> testPrimitiveSubtracFailsWithTypeErrorOnFirstOperand [
 	

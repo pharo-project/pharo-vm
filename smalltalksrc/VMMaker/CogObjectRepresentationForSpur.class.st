@@ -2327,9 +2327,10 @@ CogObjectRepresentationForSpur >> genPrimitiveStringReplace [
 	It is possible to build a bigger version with the 2 different paths but I (Clement) believe this 
 	is too big machine code wise to be worth it."
 	
-	|arrayReg startReg stopReg replReg repStartReg jumpNotSmi1 jumpNotSmi2 jumpNotSmi3 jumpImm jumpEmpty jumpImmutable jumpOutOfBounds1 jumpOutOfBounds2 jumpOutOfBounds3 jumpOutOfBounds4 jumpIncorrectFormat1 jumpIncorrectFormat2 jumpIncorrectFormat3 jumpIncorrectFormat4 result jmpDestYoung jmpAlreadyRemembered instr adjust|
+	|arrayReg startReg stopReg replReg repStartReg jumpNotSmi1 jumpNotSmi2 jumpNotSmi3 jumpImm jumpEmpty jumpImmutable jumpOutOfBounds1 jumpOutOfBounds2 jumpOutOfBounds3 jumpOutOfBounds4 jumpIncorrectFormat1 jumpIncorrectFormat2 jumpIncorrectFormat3 jumpIncorrectFormat4 result jmpDestYoung jmpAlreadyRemembered instr adjust jumpManyBytes|
 	
 	<var: #jumpImm type: #'AbstractInstruction *'>
+	<var: #jumpManyBytes type: #'AbstractInstruction *'>
 	<var: #jumpEmpty type: #'AbstractInstruction *'>
 	<var: #jumpNotSmi1 type: #'AbstractInstruction *'>
 	<var: #jumpNotSmi2 type: #'AbstractInstruction *'>
@@ -2504,6 +2505,13 @@ CogObjectRepresentationForSpur >> genPrimitiveStringReplace [
 		self genConvertSmallIntegerToIntegerInReg: startReg.
 		cogit genStackArgAt: 2 into: stopReg.
 		self genConvertSmallIntegerToIntegerInReg: stopReg.
+		"The loop below copies one byte at a time. Beyond some size the interpreter's
+		 primitive is faster, even with the switch to the C stack, because it uses memmove.
+		 TempReg := the number of bytes - 1."
+		cogit MoveR: stopReg R: TempReg.
+		cogit SubR: startReg R: TempReg.
+		cogit CmpCq: self maxBytesReplacedInMachineCode R: TempReg.
+		jumpManyBytes := cogit JumpGreaterOrEqual: 0.
 		"Shift replReg to read it with startReg offset"
 		cogit SubR: startReg R: repStartReg. 
 		cogit AddR: repStartReg R: replReg. 
@@ -2524,10 +2532,11 @@ CogObjectRepresentationForSpur >> genPrimitiveStringReplace [
 	
 		"CANNOT REACH by falling though"
 	
-		jumpIncorrectFormat4 
-			jmpTarget: (jumpIncorrectFormat3 
-				jmpTarget: (jumpIncorrectFormat2 
-					jmpTarget: (jumpIncorrectFormat1 jmpTarget: cogit Label)))].
+		jumpManyBytes
+			jmpTarget: (jumpIncorrectFormat4 
+				jmpTarget: (jumpIncorrectFormat3 
+					jmpTarget: (jumpIncorrectFormat2 
+						jmpTarget: (jumpIncorrectFormat1 jmpTarget: cogit Label))))].
 
 	(result := cogit compileInterpreterPrimitive) < 0 ifTrue: [^result].
 	
@@ -3091,6 +3100,15 @@ CogObjectRepresentationForSpur >> markAndTraceUpdatedLiteral: objOop in: cogMeth
 		  and: [objectMemory getMemoryMap isYoungObject: objOop]) ifTrue:
 			[methodZone ensureInYoungReferrers: cogMethodOrNil].
 		 objectMemory markAndTrace: objOop]
+]
+
+{ #category : 'primitive generators' }
+CogObjectRepresentationForSpur >> maxBytesReplacedInMachineCode [
+	"The largest number of bytes that genPrimitiveStringReplace copies itself. Its loop
+	 moves one byte in each round. A longer copy is left to the interpreter's primitive,
+	 which uses memmove, and pays for the switch to the C stack first."
+	<inline: true>
+	^ 128
 ]
 
 { #category : 'primitive generators' }
