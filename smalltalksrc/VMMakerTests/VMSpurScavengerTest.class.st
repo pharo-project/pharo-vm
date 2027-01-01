@@ -776,7 +776,8 @@ VMSpurScavengerTest >> testSufficientSpaceAfterGCDoesNotFullGCOrSignalWhenNothin
 	memory totalFreeOldSpace >= newSpaceBudget ifTrue: [
 		excess := memory totalFreeOldSpace - newSpaceBudget + 1024.
 		slots := excess // memory wordSize.
-		memory splObj: 4 put: (self newOldSpaceObjectWithSlots: slots) ].
+		memory splObj: 4 put: (self newOldSpaceObjectWithSlots: slots).
+		memory fullGC ].
 	memory setMaxOldSpaceSize: memory segmentManager totalBytesInSegments.
 	memory growHeadroom: memory totalFreeOldSpace + 1024.
 	memory lowSpaceThreshold: 1.
@@ -824,10 +825,16 @@ VMSpurScavengerTest >> testSufficientSpaceAfterGCRunsFullGCWhenOldSpaceGrowthFai
 	 fullGC even when heapGrowthToSizeGCRatio is not exceeded."
 	memory setHeapGrowthToSizeGCRatio: 0.3333333333333333.
 	memory fullGC.
+	memory totalFreeOldSpace >= memory scavenger pastSpace spaceSize ifTrue: [
+		| excess slots |
+		excess := memory totalFreeOldSpace - memory scavenger pastSpace spaceSize + 1024.
+		slots := excess // memory wordSize.
+		memory splObj: 5 put: (self newOldSpaceObjectWithSlots: slots).
+		memory fullGC ].
 	self newOldSpaceObjectWithSlots: 100.
 	root := self newObjectWithSlots: 10.
 	memory splObj: 4 put: root.
-	memory scavenger tenureThreshold: 0.
+	memory scavenger setRawTenuringThreshold: memory scavenger eden limit.
 	memory setMaxOldSpaceSize: memory segmentManager totalBytesInSegments.
 	memory growHeadroom: memory totalFreeOldSpace + 1024.
 	initialFullGCs := memory statFullGCs.
@@ -855,7 +862,7 @@ VMSpurScavengerTest >> testSufficientSpaceAfterGCSignalsLowSpaceWhenMaxOldSpaceS
 		memory splObj: 4 put: (self newOldSpaceObjectWithSlots: slots) ].
 	root := self newObjectWithSlots: 10.
 	memory splObj: 5 put: root.
-	memory scavenger tenureThreshold: 0.
+	memory scavenger setRawTenuringThreshold: memory scavenger eden limit.
 	memory setMaxOldSpaceSize: memory segmentManager totalBytesInSegments.
 	memory growHeadroom: memory totalFreeOldSpace + 1024.
 	memory lowSpaceThreshold: 1.

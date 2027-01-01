@@ -13173,7 +13173,7 @@ SpurMemoryManager >> sufficientSpaceAfterGC: numBytes [
 	 which is a stop-the-world a young generation reclaimer.  In Spur
 	 we run the scavenger.  Answer if space is not low."
 
-	| heapSizePostGC freeBeforeScavenge didFullGC growthFailed |
+	| heapSizePostGC freeBeforeScavenge freeBeforeFullGC didFullGC growthFailed |
 	self assert: numBytes = 0.
 	didFullGC := false.
 	"If a previous low-space condition could not grow oldSpace, run a fullGC
@@ -13202,14 +13202,22 @@ SpurMemoryManager >> sufficientSpaceAfterGC: numBytes [
 			ifNotNil: [ true ] ] ] whileTrue: [
 		totalFreeOldSpace >= growHeadroom ifTrue: [ ^ true ] ].
 	"If oldSpace could not grow to maintain growHeadroom AND this scavenge
-	 actually tenured objects into oldSpace, run a fullGC to reclaim dead
-	 old-space objects before deciding whether space is critically low.
-	 Skipping this when nothing was tenured avoids repeated full GCs and
-	 OutOfMemory signals during young-garbage-only loops."
-	(growthFailed and: [ totalFreeOldSpace < freeBeforeScavenge ]) ifTrue: [
+	 actually tenured objects into oldSpace, run a fullGC only when oldSpace
+	 has grown by at least pastSpace since the last fullGC or free oldSpace
+	 is below pastSpace (avoiding fullGC/OutOfMemory spam on workloads that
+	 tenure small amounts while plenty of oldSpace remains free).
+	 Only signal OutOfMemory if free oldSpace is still critically low AND
+	 fullGC could not reclaim enough space (or free oldSpace is below pastSpace)."
+	(growthFailed and: [
+		 totalFreeOldSpace < freeBeforeScavenge and: [
+			 totalFreeOldSpace < scavenger pastSpace spaceSize
+				 or: [ heapSizePostGC - heapSizeAtPreviousGC >= scavenger pastSpace spaceSize ] ] ]) ifTrue: [
+		freeBeforeFullGC := totalFreeOldSpace.
 		didFullGC ifFalse: [ self fullGC ].
 		(lowSpaceThreshold > 0 and: [
-			 totalFreeOldSpace < (scavenger eden spaceSize + scavenger pastSpace spaceSize) ])
+			 totalFreeOldSpace < scavenger pastSpace spaceSize
+				 or: [ totalFreeOldSpace < (scavenger eden spaceSize + scavenger pastSpace spaceSize)
+					 and: [ totalFreeOldSpace <= freeBeforeFullGC ] ] ])
 			ifTrue: [
 				needFullGCBeforeScavenge := true.
 				lowSpaceThreshold := 0. "avoid signalling low space twice"
