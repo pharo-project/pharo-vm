@@ -763,16 +763,71 @@ VMSpurScavengerTest >> testShouldTenureObjectsWhenPastSpaceIsFull [
 ]
 
 { #category : 'tests-7-max-old-space' }
+VMSpurScavengerTest >> testSufficientSpaceAfterGCDoesNotFullGCOrSignalWhenNothingTenured [
+
+	| initialFullGCs sufficient newSpaceBudget excess slots |
+	"When maxOldSpaceSize is reached with totalFreeOldSpace < eden + pastSpace
+	 but a scavenge tenures nothing (young-garbage-only workload), sufficientSpaceAfterGC:
+	 must not trigger a fullGC or signal OutOfMemory."
+	memory setHeapGrowthToSizeGCRatio: 0.3333333333333333.
+	memory fullGC.
+	newSpaceBudget := memory scavenger eden spaceSize
+	                  + memory scavenger pastSpace spaceSize.
+	memory totalFreeOldSpace >= newSpaceBudget ifTrue: [
+		excess := memory totalFreeOldSpace - newSpaceBudget + 1024.
+		slots := excess // memory wordSize.
+		memory splObj: 4 put: (self newOldSpaceObjectWithSlots: slots) ].
+	memory setMaxOldSpaceSize: memory segmentManager totalBytesInSegments.
+	memory growHeadroom: memory totalFreeOldSpace + 1024.
+	memory lowSpaceThreshold: 1.
+	initialFullGCs := memory statFullGCs.
+
+	"Allocate unreferenced young garbage only (nothing survives scavenge)"
+	self newObjectWithSlots: 10.
+	sufficient := memory sufficientSpaceAfterGC: 0.
+
+	self assert: sufficient.
+	self assert: memory statFullGCs equals: initialFullGCs.
+	self assert: (memory instVarNamed: #lowSpaceThreshold) equals: 1
+]
+
+{ #category : 'tests-7-max-old-space' }
+VMSpurScavengerTest >> testSufficientSpaceAfterGCRunsFullGCBeforeScavengeAfterLowSpace [
+
+	| initialFullGCs freeBefore |
+	"After a low-space condition sets needFullGCBeforeScavenge, the next
+	 sufficientSpaceAfterGC: must run fullGC before scavenging so dropped
+	 old-space objects from the previous OutOfMemory round are reclaimed."
+	memory setHeapGrowthToSizeGCRatio: 0.3333333333333333.
+	memory fullGC.
+	self newOldSpaceObjectWithSlots: 200.
+	memory setMaxOldSpaceSize: memory segmentManager totalBytesInSegments.
+	memory growHeadroom: memory totalFreeOldSpace + 1024.
+	memory instVarNamed: #needFullGCBeforeScavenge put: true.
+	initialFullGCs := memory statFullGCs.
+	freeBefore := memory totalFreeOldSpace.
+
+	memory sufficientSpaceAfterGC: 0.
+
+	self assert: memory statFullGCs > initialFullGCs.
+	self assert: memory totalFreeOldSpace > freeBefore.
+	self deny: (memory instVarNamed: #needFullGCBeforeScavenge)
+]
+
+{ #category : 'tests-7-max-old-space' }
 VMSpurScavengerTest >> testSufficientSpaceAfterGCRunsFullGCWhenOldSpaceGrowthFails [
 
-	| initialFullGCs |
+	| initialFullGCs root |
 	"Initialize heapSizeAtPreviousGC with a baseline fullGC, then allocate
-	 unreferenced old-space garbage and cap maxOldSpaceSize so growOldSpaceByAtLeast:
-	 fails. sufficientSpaceAfterGC: must trigger a fullGC even when
-	 heapGrowthToSizeGCRatio is not exceeded."
+	 unreferenced old-space garbage and a young object that tenures during scavenge
+	 while maxOldSpaceSize prevents growth. sufficientSpaceAfterGC: must trigger a
+	 fullGC even when heapGrowthToSizeGCRatio is not exceeded."
 	memory setHeapGrowthToSizeGCRatio: 0.3333333333333333.
 	memory fullGC.
 	self newOldSpaceObjectWithSlots: 100.
+	root := self newObjectWithSlots: 10.
+	memory splObj: 4 put: root.
+	memory scavenger tenureThreshold: 0.
 	memory setMaxOldSpaceSize: memory segmentManager totalBytesInSegments.
 	memory growHeadroom: memory totalFreeOldSpace + 1024.
 	initialFullGCs := memory statFullGCs.
@@ -785,12 +840,11 @@ VMSpurScavengerTest >> testSufficientSpaceAfterGCRunsFullGCWhenOldSpaceGrowthFai
 { #category : 'tests-7-max-old-space' }
 VMSpurScavengerTest >> testSufficientSpaceAfterGCSignalsLowSpaceWhenMaxOldSpaceSizeReached [
 
-	| sufficient newSpaceBudget excess slots |
+	| sufficient newSpaceBudget excess slots root |
 	"Initialize heapSizeAtPreviousGC, keep a live old-space object so
 	 totalFreeOldSpace stays below eden + pastSpace yet above lowSpaceThreshold (1),
-	 and cap maxOldSpaceSize at the current capacity. sufficientSpaceAfterGC: must
-	 return false so the image receives OutOfMemory before the next scavenge aborts
-	 in copyToOldSpace:."
+	 cap maxOldSpaceSize, and tenure a young object during scavenge.
+	 sufficientSpaceAfterGC: must return false and arm needFullGCBeforeScavenge."
 	memory setHeapGrowthToSizeGCRatio: 0.3333333333333333.
 	memory fullGC.
 	newSpaceBudget := memory scavenger eden spaceSize
@@ -799,6 +853,9 @@ VMSpurScavengerTest >> testSufficientSpaceAfterGCSignalsLowSpaceWhenMaxOldSpaceS
 		excess := memory totalFreeOldSpace - newSpaceBudget + 1024.
 		slots := excess // memory wordSize.
 		memory splObj: 4 put: (self newOldSpaceObjectWithSlots: slots) ].
+	root := self newObjectWithSlots: 10.
+	memory splObj: 5 put: root.
+	memory scavenger tenureThreshold: 0.
 	memory setMaxOldSpaceSize: memory segmentManager totalBytesInSegments.
 	memory growHeadroom: memory totalFreeOldSpace + 1024.
 	memory lowSpaceThreshold: 1.
@@ -808,7 +865,8 @@ VMSpurScavengerTest >> testSufficientSpaceAfterGCSignalsLowSpaceWhenMaxOldSpaceS
 	sufficient := memory sufficientSpaceAfterGC: 0.
 
 	self deny: sufficient.
-	self assert: (memory instVarNamed: #lowSpaceThreshold) equals: 0
+	self assert: (memory instVarNamed: #lowSpaceThreshold) equals: 0.
+	self assert: (memory instVarNamed: #needFullGCBeforeScavenge)
 ]
 
 { #category : 'tests-3-scavenge-basic' }
