@@ -79,6 +79,8 @@ opcodeIndex <Integer>
 	the index of the next free entry in abstractOpcodes (this code is translated into C where OrderedCollection et al do not exist)
 numAbstractOpcodes <Integer>
 	the number of elements in abstractOpcocdes
+numAllocatedAbstractOpcodes <Integer>
+	the number of elements abstractOpcodes and fixups have room for
 blockStarts <Array of <BlockStart>>
 	the starts of blocks in the current method
 blockCount
@@ -172,6 +174,7 @@ Class {
 		'bytecodePC',
 		'opcodeIndex',
 		'numAbstractOpcodes',
+		'numAllocatedAbstractOpcodes',
 		'labelCounter',
 		'cStackAlignment',
 		'expectedSPAlignment',
@@ -277,6 +280,7 @@ Class {
 		'MapEnd',
 		'MaxCompiledPrimitiveIndex',
 		'MaxNumberOfAbstractOpcodes',
+		'NumAbstractOpcodesKept',
 		'MaxPICCases',
 		'MaxX2NDisplacement',
 		'NumObjRefsInRuntime',
@@ -839,8 +843,15 @@ Cogit class >> initializeMiscConstants [
 	"One variable defines whether in a block and whether in a vanilla or full block."
 	InFullBlock := 2.
 	
-	"The MaxNumberOfAbstractOpcodes should fits in a 16 bit integer (e.g. CogBytecodeFixup's instructionIndex)."
-	MaxNumberOfAbstractOpcodes := 32768.
+	"The abstract instructions and fixups of a compilation are indexed with 32 bits (CogBytecodeFixup's
+	 instructionIndex), so their number is bounded by the memory they take while a method is compiled,
+	 about 100 bytes each: a method is given estimateOfAbstractOpcodesPerBytecodes of them for each of
+	 its bytes, and one that needs more than MaxNumberOfAbstractOpcodes is not compiled.  That is a
+	 method of some 17k of bytecode and 25Mb.  Room for NumAbstractOpcodesKept is kept from one
+	 compilation to the next; that is enough for a method of 2k, and more is given back.
+	 See ensureAndClearAbstractOpcodes:"
+	MaxNumberOfAbstractOpcodes := InitializationOptions at: #MaxNumberOfAbstractOpcodes ifAbsent: [1 << 18].
+	NumAbstractOpcodesKept := 32768.
 ]
 
 { #category : 'class initialization' }
@@ -3136,7 +3147,8 @@ Cogit >> allocateOpcodes: numberOfAbstractOpcodes bytecodes: numberOfBytecodes i
 	numberOfAbstractOpcodes > MaxNumberOfAbstractOpcodes ifTrue: [ 
 		^ failBlock value ].
 
-	self ensureAndClearAbstractOpcodes: numberOfAbstractOpcodes.
+	(self ensureAndClearAbstractOpcodes: numberOfAbstractOpcodes) ifFalse: [
+		^ failBlock value ].
 
 	self zeroOpcodeIndexForNewOpcodes.
 	labelCounter := 0
@@ -4595,7 +4607,7 @@ Cogit >> cogMethodDoesntLookKosher: cogMethod [
 	<var: #cogMethod type: #'CogMethod *'>
 	((cogMethod blockSize bitAnd: objectMemory wordSize - 1) ~= 0
 	 or: [cogMethod blockSize < (self sizeof: CogMethod)
-	 or: [cogMethod blockSize >= 32768]]) ifTrue:
+	 or: [cogMethod blockSize > MaxMethodSize]]) ifTrue:
 		[^1].
 
 	cogMethod cmType = CMFree ifTrue: [^2].
@@ -5692,13 +5704,16 @@ Cogit >> endPCOf: aMethod [
 
 { #category : 'initialization' }
 Cogit >> ensureAndClearAbstractOpcodes: numberOfAbstractOpcodes [
+	"Make abstractOpcodes and fixups hold numberOfAbstractOpcodes zeroed elements.
+	 Answer if there is memory for them.  The two arrays are one allocation that is
+	 kept from one compilation to the next.  It has room for NumAbstractOpcodesKept
+	 elements unless the method being compiled needs more; what a big method needed
+	 is given back by the next compilation that can do with less."
 
-	| opcodeBytes fixupBytes allocBytes clearFixupsBytes clearOpcodesBytes |
+	<inline: false>
+	| numberToAllocate opcodeBytes clearFixupsBytes clearOpcodesBytes |
 	numAbstractOpcodes := numberOfAbstractOpcodes.
-
-	opcodeBytes := (self sizeof: CogAbstractInstruction) * MaxNumberOfAbstractOpcodes.
-	fixupBytes := (self sizeof: CogBytecodeFixup) * MaxNumberOfAbstractOpcodes.
-	allocBytes := opcodeBytes + fixupBytes.
+	numberToAllocate := numberOfAbstractOpcodes max: NumAbstractOpcodesKept.
 
 	clearOpcodesBytes := (self sizeof: CogAbstractInstruction)
 	                     * numberOfAbstractOpcodes.
@@ -5707,8 +5722,15 @@ Cogit >> ensureAndClearAbstractOpcodes: numberOfAbstractOpcodes [
 
 	self
 		cCode: [
-			abstractOpcodes ifNil: [
-				abstractOpcodes := self malloc: allocBytes.
+			numberToAllocate ~= numAllocatedAbstractOpcodes ifTrue: [
+				abstractOpcodes ifNotNil: [ self free: abstractOpcodes ].
+				opcodeBytes := (self sizeof: CogAbstractInstruction) * numberToAllocate.
+				abstractOpcodes := self malloc: opcodeBytes
+					                   + ((self sizeof: CogBytecodeFixup) * numberToAllocate).
+				abstractOpcodes ifNil: [
+					numAllocatedAbstractOpcodes := numAbstractOpcodes := 0.
+					^ false ].
+				numAllocatedAbstractOpcodes := numberToAllocate.
 				fixups := (abstractOpcodes asUnsignedInteger + opcodeBytes)
 					          asVoidPointer ].
 
@@ -5720,7 +5742,8 @@ Cogit >> ensureAndClearAbstractOpcodes: numberOfAbstractOpcodes [
 					                    CogCompilerClass for: self ]).
 			fixups := CArrayAccessor on:
 				          ((1 to: numAbstractOpcodes) collect: [ :ign |
-					           self bytecodeFixupClass for: self ]) ]
+					           self bytecodeFixupClass for: self ]) ].
+	^ true
 ]
 
 { #category : 'compile abstract instructions' }
@@ -7330,7 +7353,7 @@ Cogit >> generateCogFullBlock [
 	].
 
 	totalSize := methodZone roundUpLength: headerSize + codeSize + mapSize.
-	totalSize > MaxMethodSize ifTrue:
+	totalSize > self maxMethodSize ifTrue:
 		[^self cCoerceSimple: MethodTooBig to: #'CogMethod *'].
 	startAddress := methodZone allocate: totalSize.
 	startAddress = 0 ifTrue:
@@ -7379,7 +7402,7 @@ Cogit >> generateCogMethod: selector [
 		mapSize := self generateMapAt: nil start: methodLabel address + cmNoCheckEntryOffset].
 
 	totalSize := methodZone roundUpLength: headerSize + codeSize + mapSize.
-	totalSize > MaxMethodSize ifTrue:
+	totalSize > self maxMethodSize ifTrue:
 		[^self cCoerceSimple: MethodTooBig to: #'CogMethod *'].
 	startAddress := methodZone allocate: totalSize.
 	startAddress = 0 ifTrue:
@@ -9515,6 +9538,18 @@ Cogit >> maxCogMethodAddress [
 Cogit >> maxLitIndex: anInteger [ 
 	<doNotGenerate>
 	maxLitIndex := anInteger
+]
+
+{ #category : 'generate machine code' }
+Cogit >> maxMethodSize [
+	"Answer the size in bytes, header and map included, above which a method is not compiled.
+	 MaxMethodSize is what the method header can say and the branches within a method can
+	 span.  A method must also fit in the code zone once a compaction has made room: one
+	 bigger than what a compaction frees could ask for a compaction on every call and
+	 never fit.  Methods of up to 64k, the most a method could be before blockSize was
+	 widened, are compiled whatever the size of the zone, as they were."
+	<inline: true>
+	^MaxMethodSize min: (methodZone amountToFreeForCompaction max: 16rFFFF)
 ]
 
 { #category : 'compile abstract instructions' }
