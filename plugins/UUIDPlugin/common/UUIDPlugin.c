@@ -35,6 +35,10 @@ struct VirtualMachine* interpreterProxy;
 	# error cannot find a uuid.h to include
 	#endif
 
+	#if __FreeBSD__
+	# include <uuid.h> /* uuid_enc_be() */
+	#endif
+
 	int MakeUUID(char *location)
 	{
 	  uuid_t uuid;
@@ -45,7 +49,13 @@ struct VirtualMachine* interpreterProxy;
 	  uuid_generate(uuid);
 	#endif
 
+	#if __FreeBSD__
+	  /* uuidgen(2) answers a struct of integers in the byte order of the
+	   * machine. The bytes of a UUID go in big-endian order (RFC 9562). */
+	  uuid_enc_be(location, &uuid);
+	#else
 	  memcpy((void *)location, (void *)&uuid, sizeof(uuid));
+	#endif
 	  return 1;
 	}
 #endif
