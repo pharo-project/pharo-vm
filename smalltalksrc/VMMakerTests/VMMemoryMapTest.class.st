@@ -247,6 +247,24 @@ VMMemoryMapTest >> testNextPowerOfTwoAfter [
 ]
 
 { #category : 'tests' }
+VMMemoryMapTest >> testOldSpaceAllocatedAboveItsAddressIsClassifiedCorrectly [
+
+	"When the configured base of old space is taken, the platform allocator
+	 answers the next hole above it: old space starts at 2^40 plus something.
+	 New space must still be told apart from it."
+
+	memoryMap newSpaceStart: configuration newSpaceInitialAddress.
+	memoryMap newSpaceEnd:
+		configuration newSpaceInitialAddress + (64 * 1024 * 1024).
+	memoryMap oldSpaceStart:
+		configuration oldSpaceInitialAddress + (1024 * 1024).
+	memoryMap setOldSpaceEnd:
+		configuration oldSpaceInitialAddress + (513 * 1024 * 1024).
+	memoryMap calculateMaskToUse.
+	self assertSpacesAreClassifiedCorrectly
+]
+
+{ #category : 'tests' }
 VMMemoryMapTest >> testOldSpaceAllocatedAtVA39FallbackAddressIsClassifiedCorrectly [
 
 	"On CONFIG_ARM64_VA_BITS_39 kernels the configured oldSpace base (2^40)
@@ -260,6 +278,21 @@ VMMemoryMapTest >> testOldSpaceAllocatedAtVA39FallbackAddressIsClassifiedCorrect
 	memoryMap oldSpaceStart: 16r4000000000.
 	memoryMap setOldSpaceEnd: 16r4000000000 + (512 * 1024 * 1024).
 	memoryMap calculateMaskToUse.
+	self assertSpacesAreClassifiedCorrectly
+]
+
+{ #category : 'tests - allocation' }
+VMMemoryMapTest >> testOldSpaceIsAllocatedAboveItsAddressWhenItIsTaken [
+
+	self prepareAllocation.
+	self occupy: configuration oldSpaceInitialAddress size: 1024 * 1024.
+
+	memoryMap allocateHeap.
+
+	self assert:
+		memoryMap oldSpaceStart > configuration oldSpaceInitialAddress.
+	self assert: memoryMap newSpaceEnd <= memoryMap oldSpaceStart.
+	self assertCodeZoneIsNotAnObjectSpace.
 	self assertSpacesAreClassifiedCorrectly
 ]
 
