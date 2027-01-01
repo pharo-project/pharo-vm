@@ -1670,6 +1670,18 @@ methodCallingMethodExpressionList(void)
 }'
 ]
 
+{ #category : 'tests-constant' }
+SlangBasicTranslationTest >> testIntegerLiteralsKeepTheirValue [
+
+	"The smallest int and long long need a literal of their own; a power of two in between does not."
+	{ -16r8000000 -> '-134217728'.
+	  -16r80000000 -> '(-0x7FFFFFFF-1)'.
+	  -16r80000001 -> '-2147483649LL'.
+	  -16r800000000000000 -> '-576460752303423488LL'.
+	  -16r8000000000000000 -> '(-0x7FFFFFFFFFFFFFFFLL-1)' } do: [ :each |
+		self assert: (generator cLiteralForInteger: each key hex: false) equals: each value ]
+]
+
 { #category : 'tests-labels' }
 SlangBasicTranslationTest >> testLabel [
 
