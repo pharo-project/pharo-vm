@@ -107,6 +107,7 @@ struct sockaddr_un
 # include <arpa/inet.h>
 # include <netdb.h>
 #include <ifaddrs.h>
+#include <net/if.h>
 
 #define closesocket(x) close(x)
 #define SD_SEND 	SHUT_WR
@@ -1711,50 +1712,66 @@ sqInt sqResolverStatus(void)
 
 sqInt sqResolverAddrLookupResultSize(void)	{ return strlen(lastName); }
 sqInt sqResolverError(void)			{ return lastError; }
+#ifndef _WIN32
+static uint32_t
+selectLocalIPv4Address(const struct ifaddrs *ifaddr)
+{
+    const struct ifaddrs *ifa;
+    uint32_t bestAddr = 0;
+    int bestRank = 0;
+
+    for (ifa = ifaddr; ifa != NULL; ifa = ifa->ifa_next) {
+        const struct sockaddr_in *sin;
+        uint32_t hostAddr;
+        int rank;
+
+        if (ifa->ifa_addr == NULL || ifa->ifa_addr->sa_family != AF_INET)
+            continue;
+        if (!(ifa->ifa_flags & IFF_UP) || (ifa->ifa_flags & IFF_LOOPBACK))
+            continue;
+
+        sin = (const struct sockaddr_in *)ifa->ifa_addr;
+        hostAddr = ntohl(sin->sin_addr.s_addr);
+        if (hostAddr == 0)
+            continue;
+
+        /* Prefer non-link-local (not 169.254.0.0/16) and IFF_RUNNING interfaces. */
+        rank = 1;
+        if ((hostAddr & 0xFFFF0000u) != 0xA9FE0000u)
+            rank += 2;
+#ifdef IFF_RUNNING
+        if (ifa->ifa_flags & IFF_RUNNING)
+            rank += 1;
+#endif
+
+        if (rank > bestRank) {
+            bestRank = rank;
+            bestAddr = hostAddr;
+            logTrace("\tInterface : <%s>\n", ifa->ifa_name);
+            logTrace("\t IP       : <%s>\n", inet_ntoa(sin->sin_addr));
+            if (bestRank == 4)
+                break;
+        }
+    }
+    return bestAddr;
+}
+#endif
+
 sqInt sqResolverLocalAddress(void) {
 
 #ifndef _WIN32
 
-	/*
-	 * TODO: Check all this code, because is does not work if you have more than one network interface.
-	 */
-
-	struct ifaddrs *ifaddr, *ifa;
-    int s;
-    char host[NI_MAXHOST];
-    sqInt localAddr = 0;
+    struct ifaddrs *ifaddr;
+    uint32_t localAddr;
 
     if (getifaddrs(&ifaddr) == -1) {
         success(false);
         return 0;
     }
 
-
-    for (ifa = ifaddr; ifa != NULL; ifa = ifa->ifa_next) 
-    {
-        if (ifa->ifa_addr == NULL)
-            continue;  
-
-        s=getnameinfo(ifa->ifa_addr,sizeof(struct sockaddr_in),host, NI_MAXHOST, NULL, 0, NI_NUMERICHOST);
-
-        if(((strcmp(ifa->ifa_name,"eth0")==0)||(strcmp(ifa->ifa_name,"wlan0")==0))&&(ifa->ifa_addr->sa_family==AF_INET))
-        {
-            if (s != 0)
-            {
-                success(false);
-                return 0;
-            }
-            logTrace( "\tInterface : <%s>\n",ifa->ifa_name );
-            logTrace( "\t IP       : <%s>\n", inet_ntoa(((struct sockaddr_in *)(ifa->ifa_addr))->sin_addr));
-            if(localAddr == 0) { /* take the first plausible answer */
-                localAddr = ((struct sockaddr_in *)(ifa->ifa_addr))->sin_addr.s_addr;
-            }
-           
-        }
-    }
-
+    localAddr = selectLocalIPv4Address(ifaddr);
     freeifaddrs(ifaddr);
-    return ntohl(localAddr);
+    return (sqInt)localAddr;
 #else
 
     static char localHostName[MAXHOSTNAMELEN];
