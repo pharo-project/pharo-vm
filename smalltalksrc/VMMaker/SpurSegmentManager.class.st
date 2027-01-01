@@ -673,10 +673,19 @@ SpurSegmentManager >> someSegmentContainsPinned [
 { #category : 'snapshot' }
 SpurSegmentManager >> swizzleObj: objOop [
 	<inline: false>
+	| permStart permFreeStart |
+	<var: #permStart type: #usqInt>
+	<var: #permFreeStart type: #usqInt>
 	self assert: canSwizzle.
 
-	"The permanent space is always loaded in the same place"	
-	(manager getMemoryMap isPermanentObject: objOop)
+	"Only skip swizzling when objOop lies within the loaded permanent space
+	 [permSpaceStart, permSpaceFreeStart). Do not use isPermanentObject: here:
+	 when a compressed VA layout lowers permSpaceBase below the saved image's
+	 oldSpace (e.g. 2^38 vs 2^40), isPermanentObject: would misclassify old
+	 objects from the image file as permanent and skip relocating them."
+	permStart := manager getMemoryMap permSpaceStart.
+	permFreeStart := manager permSpaceFreeStart.
+	(permStart ~= 0 and: [ objOop >= permStart and: [ objOop < permFreeStart ] ])
 		ifTrue: [ ^ objOop ].
 	
 	numSegments - 1 to: 1 by: -1 do:
