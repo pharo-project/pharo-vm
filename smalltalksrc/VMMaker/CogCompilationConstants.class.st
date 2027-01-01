@@ -7,6 +7,7 @@ Class {
 		'FEATURE_JIT_SIMD',
 		'InFullBlock',
 		'NumSendTrampolines',
+		'NumUncoggableMethods',
 		'SSBaseOffset',
 		'SSConstant',
 		'SSConstantFloat32',
