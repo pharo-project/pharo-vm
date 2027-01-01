@@ -214,15 +214,15 @@ Spur64BitCoMemoryManager >> receiverTagBitsForMethod: aMethodObj [
 	<api>
 	| methodClassOrNil |
 	methodClassOrNil := coInterpreter methodClassOf: aMethodObj.
-	(methodClassOrNil = nilObj
-		 or: [(self instSpecOfClass: methodClassOrNil) ~= self forwardedFormat]) ifTrue:
-			[^0].
+	methodClassOrNil = nilObj ifTrue:
+		[^0].
 	methodClassOrNil = (self fetchPointer: self smallIntegerTag ofObject: classTableFirstPage) ifTrue:
 		[^self smallIntegerTag].
 	methodClassOrNil = (self fetchPointer: self characterTag ofObject: classTableFirstPage) ifTrue:
 		[^self characterTag].
-	self assert: methodClassOrNil = (self fetchPointer: self smallFloatTag ofObject: classTableFirstPage).
-	^self smallFloatTag
+	methodClassOrNil = (self fetchPointer: self smallFloatTag ofObject: classTableFirstPage) ifTrue:
+		[^self smallFloatTag].
+	^0
 ]
 
 { #category : 'trampoline support' }
