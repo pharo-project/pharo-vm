@@ -5,6 +5,26 @@ option(READ_ONLY_CODE_ZONE "Makes Cogit's code zone never writeable and executab
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,-rpath=.")
 set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-rpath=.")
 set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} -Wl,-rpath=.")
+
+# The VM is a shared library, and in a shared library GCC assumes that any function that is not static
+# may be replaced from outside when the library is loaded (semantic interposition). It therefore never
+# inlines such a function into its callers, not even in the same file, and calls it through the PLT.
+# Nothing replaces the VM's functions: the executable only calls vm_main, and plugins are opened with
+# RTLD_DEEPBIND. So let the compiler treat the definitions it sees as the ones that run.
+include(CheckCCompilerFlag)
+check_c_compiler_flag(-fno-semantic-interposition HAVE_NO_SEMANTIC_INTERPOSITION)
+if(HAVE_NO_SEMANTIC_INTERPOSITION)
+    add_compile_options(-fno-semantic-interposition)
+    # With more inlined into interpret(), GCC on x86-64 keeps the interpreter's stack pointer in the stack
+    # frame instead of a register, and the bytecodes that run in the interpreter get slower. Allocating
+    # registers for each function of that file as a single region keeps the pointer in a register.
+    if(CMAKE_C_COMPILER_ID STREQUAL "GNU" AND ${CMAKE_SYSTEM_PROCESSOR} MATCHES "x86_64")
+        set_source_files_properties(
+            ${PHARO_CURRENT_GENERATED}/vm/src/gcc3x-cointerp.c
+            PROPERTIES COMPILE_FLAGS -fira-region=one)
+    endif()
+endif()
+
 set(PHARO_BIN_LOCATION "default" CACHE STRING "The default location of the PHARO bin, used by the launch.sh.in")
 
 if(${PHARO_BIN_LOCATION} STREQUAL "default")
