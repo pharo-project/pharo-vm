@@ -346,7 +346,7 @@ void * printRegisterState(ucontext_t *uap, FILE* output)
 			"\tedi 0x%08x esi 0x%08x ebp 0x%08x esp 0x%08x\n"
 			"\teip 0x%08x\n",
 			regs->mc_eax, regs->mc_ebx, regs->mc_ecx, regs->mc_edx,
-			regs->mc_edi, regs->mc_edi, regs->mc_ebp, regs->mc_esp,
+			regs->mc_edi, regs->mc_esi, regs->mc_ebp, regs->mc_esp,
 			regs->mc_eip);
 	return regs->mc_eip;
 #elif __linux__ && __x86_64__
@@ -358,7 +358,7 @@ void * printRegisterState(ucontext_t *uap, FILE* output)
 			"\tr12 0x%08llx r13 0x%08llx r14 0x%08llx r15 0x%08llx\n"
 			"\trip 0x%08llx\n",
 			regs[REG_RAX], regs[REG_RBX], regs[REG_RCX], regs[REG_RDX],
-			regs[REG_RDI], regs[REG_RDI], regs[REG_RBP], regs[REG_RSP],
+			regs[REG_RDI], regs[REG_RSI], regs[REG_RBP], regs[REG_RSP],
 			regs[REG_R8 ], regs[REG_R9 ], regs[REG_R10], regs[REG_R11],
 			regs[REG_R12], regs[REG_R13], regs[REG_R14], regs[REG_R15],
 			regs[REG_RIP]);
