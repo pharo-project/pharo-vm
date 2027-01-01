@@ -21,10 +21,26 @@ sqInt uxMemoryExtraBytesLeft(sqInt includingSwap);
 #define MAP_PROT	(PROT_READ | PROT_WRITE)
 
 /* MAP_FIXED_NOREPLACE (Linux >= 4.17) places the mapping exactly at the hint
- * but fails instead of clobbering an existing mapping. Where unavailable we
- * fall back to plain hinting (0), which never clobbers either. */
+ * but fails instead of clobbering an existing mapping. FreeBSD spells it
+ * MAP_FIXED | MAP_EXCL, and needs it: it ignores a plain hint that falls in the
+ * area it keeps for the data segment (32 GB by default on amd64), which is
+ * where the code zone goes. Elsewhere we fall back to plain hinting (0), which
+ * never clobbers either. */
 #if !defined(MAP_FIXED_NOREPLACE)
-# define MAP_FIXED_NOREPLACE 0
+# if defined(__FreeBSD__) && defined(MAP_EXCL)
+#  define MAP_FIXED_NOREPLACE (MAP_FIXED | MAP_EXCL)
+# else
+#  define MAP_FIXED_NOREPLACE 0
+# endif
+#endif
+
+/* Whether mmap() failed because the address is taken. The FreeBSD manual
+ * documents EINVAL and its kernel answers ENOMEM, so there a real lack of memory
+ * looks the same: the search then ends after ALLOCATION_SEARCH_MAX_STEPS. */
+#if defined(__FreeBSD__)
+# define IS_ADDRESS_TAKEN(error) ((error) == ENOMEM || (error) == EINVAL)
+#else
+# define IS_ADDRESS_TAKEN(error) ((error) == EEXIST)
 #endif
 
 /* The 64-bit memory map assumes a 48-bit user virtual address space and asks
@@ -70,10 +86,10 @@ mapAtOrAbove(usqInt desiredAddress, usqInt size, int prot, int flags)
 		result = mmap((void*) address, size, prot, flags | MAP_FIXED_NOREPLACE, -1, 0);
 
 		if (result == MAP_FAILED) {
-			/* EEXIST: the address is taken. Anything else (e.g. ENOMEM when the
+			/* Anything else than a taken address (e.g. ENOMEM on Linux when the
 			 * address is beyond the user address space) will not get better
 			 * by going higher. */
-			if (errno != EEXIST) {
+			if (!IS_ADDRESS_TAKEN(errno)) {
 				return MAP_FAILED;
 			}
 		} else {
