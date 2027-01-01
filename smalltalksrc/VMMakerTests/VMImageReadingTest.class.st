@@ -495,6 +495,64 @@ VMImageReadingTest >> testSavedImageLoadsUnderSmallerMemoryMapConfiguration [
 ]
 
 { #category : 'tests' }
+VMImageReadingTest >> testSavedImageRelocatesPermanentSpaceAlone [
+
+	"Relocate only permanent space (bytesToShift = 0 for oldSpace) to exercise
+	 SpurSegmentManager>>#hasPermSpaceSwizzleDelta when oldSpace does not move."
+
+	| saveConfig loadConfig oldObj oldObjHash permObj permObjHash loadedOldObj loadedPermObj |
+	(useComposedImageFormat and: [ self wordSize = 8 ]) ifFalse: [
+		^ self skip ].
+
+	saveConfig := VMMemoryMapTestConfiguration new
+		newSpaceInitialAddress: 16r3D000000000;
+		oldSpaceInitialAddress: 16r40000000000;
+		permSpaceInitialAddress: 16r44000000000;
+		yourself.
+	loadConfig := VMMemoryMapTestConfiguration new
+		newSpaceInitialAddress: 16r3D000000000;
+		oldSpaceInitialAddress: 16r40000000000;
+		permSpaceInitialAddress: 16r48000000000;
+		yourself.
+
+	"Move the initial image to saveConfig, create cross-space references, and save."
+	self saveImage.
+	self loadImageWithMemoryMapConfiguration: saveConfig.
+	self assert: memory getMemoryMap oldSpaceStart equals: 16r40000000000.
+
+	oldObj := self newOldSpaceObjectWithSlots: 1.
+	oldObjHash := memory hashBitsOf: oldObj.
+	permObj := self newPermanentObjectWithSlots: 1.
+	permObjHash := memory hashBitsOf: permObj.
+	memory storePointer: 0 ofObject: oldObj withValue: permObj.
+	memory storePointer: 0 ofObject: permObj withValue: oldObj.
+	memory splObj: 4 put: oldObj.
+
+	self saveImage.
+	self loadImageWithMemoryMapConfiguration: loadConfig.
+
+	self assert: memory getMemoryMap oldSpaceStart equals: 16r40000000000.
+	self assert: memory getMemoryMap permSpaceStart equals: 16r48000000000.
+
+	loadedOldObj := memory splObj: 4.
+	loadedPermObj := memory fetchPointer: 0 ofObject: loadedOldObj.
+	self assert: (memory hashBitsOf: loadedOldObj) equals: oldObjHash.
+	self assert: (memory hashBitsOf: loadedPermObj) equals: permObjHash.
+	self assert: (memory getMemoryMap isOldObject: loadedOldObj).
+	self assert: (memory getMemoryMap isPermanentObject: loadedPermObj).
+	self assert: (memory fetchPointer: 0 ofObject: loadedPermObj) equals: loadedOldObj.
+
+	interpreter initStackPages.
+	memory fullGC.
+
+	loadedOldObj := memory splObj: 4.
+	loadedPermObj := memory fetchPointer: 0 ofObject: loadedOldObj.
+	self assert: (memory hashBitsOf: loadedOldObj) equals: oldObjHash.
+	self assert: (memory hashBitsOf: loadedPermObj) equals: permObjHash.
+	self assert: (memory fetchPointer: 0 ofObject: loadedPermObj) equals: loadedOldObj
+]
+
+{ #category : 'tests' }
 VMImageReadingTest >> testSavedImageSavesObjectFromOldSpace [
 	
 	self saveImage.	
