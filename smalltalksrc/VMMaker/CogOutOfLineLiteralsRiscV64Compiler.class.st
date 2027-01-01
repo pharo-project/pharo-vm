@@ -5092,15 +5092,16 @@ CogOutOfLineLiteralsRiscV64Compiler >> loadByteFromAddressInRegister: baseRegist
 { #category : 'concretization' }
 CogOutOfLineLiteralsRiscV64Compiler >> loadCwInto: destReg [
 
-	| operand distance offsetLow offsetHigh |
+	| operand distance offsetLow offsetHigh isPCRelative |
 	operand := operands at: 0.
 	"self
 		cCode: [  ]
 		inSmalltalk: [ operand := operand bitAnd: 16rFFFFFFFF ]." "Need to clamp the value to a word size since one or two usages actually generate double sized values and rely upon the C code to narrow it within the running VM"
-	(self isAnInstruction: (cogit cCoerceSimple: operand to: #'AbstractInstruction *')) 
-		ifTrue: [ operand := (cogit cCoerceSimple: operand to: #'AbstractInstruction *') address ].
+	(isPCRelative := self inCurrentCompilation: operand) ifTrue: [
+		(self isAnInstruction: (cogit cCoerceSimple: operand to: #'AbstractInstruction *'))
+			ifTrue: [ operand := (cogit cCoerceSimple: operand to: #'AbstractInstruction *') address ] ].
 	"Try to encode the Cw as a pc-relative first"
-	(cogit addressIsInCurrentCompilation: operand)
+	isPCRelative
 		ifTrue: [ 
 			distance := operand signedIntFromLong - address signedIntFromLong.
 			"Split the distance between auipc and addi, see high20BitsOf:

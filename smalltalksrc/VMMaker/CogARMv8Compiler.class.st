@@ -5060,13 +5060,14 @@ CogARMv8Compiler >> literalLoadInstructionBytes [
 CogARMv8Compiler >> loadCwInto: destReg [
 	"Load the operand into the destination register, answering
 	 the size of the instructions generated to do so."
-	| operand distance |
+	| operand distance isPCRelative |
 	operand := operands at: 0.
 	self cCode:[] inSmalltalk:[operand := operand bitAnd: 16rFFFFFFFFFFFFFFFF]. "Need to clamp the value to a word size since one or two usages actually generate double sized values and rely upon the C code to narrow it within the running VM"
-	(self isAnInstruction: (cogit cCoerceSimple: operand to: #'AbstractInstruction *')) ifTrue:
-		[operand := (cogit cCoerceSimple: operand to: #'AbstractInstruction *') address].
+	(isPCRelative := self inCurrentCompilation: operand) ifTrue:
+		[(self isAnInstruction: (cogit cCoerceSimple: operand to: #'AbstractInstruction *')) ifTrue:
+			[operand := (cogit cCoerceSimple: operand to: #'AbstractInstruction *') address]].
 	"First try and encode as a pc-relative reference..."
-	(cogit addressIsInCurrentCompilation: operand) ifTrue: [
+	isPCRelative ifTrue: [
 		distance := operand - address.
 		"Check if the absolute distance fits in 20 bits.
 		We need to encode the offset in 21 bits signed, so 1 bit is for the sign."

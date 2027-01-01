@@ -2986,6 +2986,13 @@ Cogit >> addToMap: annotation instruction: instruction byte: byte at: address fo
 ]
 
 { #category : 'testing' }
+Cogit >> addressIsCurrentMethod: address [
+	"Answer if address is that of the method being compiled."
+	<inline: true>
+	^address asUnsignedInteger = methodLabel address
+]
+
+{ #category : 'testing' }
 Cogit >> addressIsInCodeZone: address [
 	<inline: true>
 	^address asUnsignedInteger >= codeBase
@@ -8327,6 +8334,12 @@ Cogit >> inverseBranchFor: opcode [
 		[JumpBelowOrEqual]	->	[^JumpAbove] }.
 	self error: 'invalid opcode for inverse'.
 	^0
+]
+
+{ #category : 'testing' }
+Cogit >> isAbsPCReference: annotation [
+	<inline: true>
+	^annotation = IsAbsPCReference
 ]
 
 { #category : 'compile abstract instructions' }
