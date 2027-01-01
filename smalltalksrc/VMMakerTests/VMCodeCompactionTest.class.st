@@ -152,6 +152,54 @@ VMCodeCompactionTest >> testCompactDuringInterpreterPrimitiveThatMovesCurrentMet
 ]
 
 { #category : 'tests' }
+VMCodeCompactionTest >> testCompactDuringPrimitiveCalledThroughDoPrimitiveWithArgsShouldNotCrashFromMachineCodeMethod [
+
+	| firstMethod compactMethod callerMethod arguments |
+	
+	"Primitive 118 runs any primitive, so it may run one that compacts the code zone,
+	as primitiveMethodXray does when the zone is full. The machine code that calls it
+	may be moved meanwhile.
+	We patch primitive 173 to force the code compaction and call it through primitive 118"
+
+	"The helper that prepares the send sets the register of the second argument,
+	which the IA32 simulator does not define"
+	isa = #IA32 ifTrue: [ ^ self skip ].
+
+	interpreter primitiveTable at: 1 + 173 put: #primitiveForceMachineCodeCompaction.
+	
+	cogit sendTrace: 0.
+	
+	firstMethod := self jitMethod: (self findMethod: #methodToCompile1).
+	callerMethod := self jitMethod: (self findMethod: #methodToCompile1).
+	compactMethod := self jitMethod: (self findMethod: #methodThatCallPrimitive118:withArgs:).
+	
+	self fillCodeZone.
+
+	firstMethod cmUsageCount: 0.
+
+	self createBaseFrameWithMachineCodeMethod: callerMethod.
+	
+	"Initialize Stack to the correct pointers in the selected page"
+	machineSimulator smalltalkStackPointerRegisterValue: interpreter stackPointer.
+	machineSimulator framePointerRegisterValue: interpreter framePointer.
+	machineSimulator baseRegisterValue: cogit varBaseAddress.
+	
+	cogit setCStackPointer: interpreter rumpCStackAddress.
+	cogit setCFramePointer: interpreter rumpCStackAddress.
+	
+	arguments := self newArrayWithSlots: 1.
+	memory storePointer: 0 ofObject: arguments withValue: memory falseObject.
+	self prepareStackForSendReceiver: memory nilObject arguments: {memory integerObjectOf: 173. arguments}.
+	machineSimulator instructionPointerRegisterValue: compactMethod address + cogit noCheckEntryOffset. 
+	
+	self runFrom: compactMethod address + cogit noCheckEntryOffset until: callerAddress.
+
+	self assert: machineSimulator receiverRegisterValue equals: memory trueObject.
+	
+
+]
+
+{ #category : 'tests' }
 VMCodeCompactionTest >> testCompactingAnUnusedMethodCompactsRemainingMethodToTheBeginning [
 
 	| firstMethod compactMethod methodOop |
