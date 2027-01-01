@@ -1086,10 +1086,15 @@ CogAbstractInstruction >> hasVarBaseRegister [
 
 { #category : 'generate machine code' }
 CogAbstractInstruction >> inCurrentCompilation: operand [
-	"Answer if operand is in the current compilation; and henced could be a candidate for pc-relative addressing."
+	"Answer if operand is an address in the current compilation, which moves with the code and has to be
+	 addressed relative to the pc: a label, a reference to the method being compiled (with its flags added,
+	 see annotateAbsolutePCRef:), or the address of the method. Do not ask whether the value of operand lies
+	 in the code zone: operands are constants too, and a SmallInteger may look like such an address. Made
+	 relative to the pc, the constant changes when the method moves."
 	<inline: true>
 	^(self isAnInstruction: (cogit cCoerceSimple: operand to: #'AbstractInstruction *')) "i.e. a label, which by definition will be in the current compilation."
-	   or: [cogit addressIsInCurrentCompilation: operand]
+	   or: [(cogit isAbsPCReference: annotation)
+	   or: [cogit addressIsCurrentMethod: operand]]
 ]
 
 { #category : 'initialization' }

@@ -128,6 +128,28 @@ VMCogitHelpersTest >> testCheckSmallIntegerWithValidSmallIntegers [
 	self assertIsInSmallIntegerRange: memory maxSmallInteger
 ]
 
+{ #category : 'tests' }
+VMCogitHelpersTest >> testConstantThatLooksLikeAnAddressOfTheCodeZoneSurvivesAMove [
+
+	"A constant may have the value of an address in the code zone after the code that uses it. It is not
+	 an address: the code still answers it after the code has been moved."
+	| constant original copy size |
+	constant := cogit methodZone freeStart + 513.
+	original := self compile: [
+		            cogit MoveCw: constant R: ReceiverResultReg.
+		            cogit RetN: 0 ].
+	self prepareCall.
+	self runFrom: original until: callerAddress.
+	self assert: machineSimulator receiverRegisterValue equals: constant.
+
+	size := cogit methodZone roundUpLength: codeSize.
+	copy := cogit methodZone allocate: size.
+	memory memcpy: copy _: original _: size.
+	self prepareCall.
+	self runFrom: copy until: callerAddress.
+	self assert: machineSimulator receiverRegisterValue equals: constant
+]
+
 { #category : 'testing' }
 VMCogitHelpersTest >> testLoadHigh32BitsZeroExtends [
 

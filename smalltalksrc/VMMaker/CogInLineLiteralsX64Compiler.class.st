@@ -77,12 +77,13 @@ CogInLineLiteralsX64Compiler >> concretizeArithCwR: x64opcode [
 CogInLineLiteralsX64Compiler >> concretizeMoveCwR [
 	"Will get inlined into concretizeAt: switch."
 	<inline: true>
-	| value reg offset |
+	| value reg offset isPCRelative |
 	value := operands at: 0.
 	reg := operands at: 1.
-	(self isAnInstruction: (cogit cCoerceSimple: value to: #'AbstractInstruction *')) ifTrue:
-		[value := (cogit cCoerceSimple: value to: #'AbstractInstruction *') address].
-	(cogit addressIsInCurrentCompilation: value) ifTrue:
+	(isPCRelative := self inCurrentCompilation: value) ifTrue:
+		[(self isAnInstruction: (cogit cCoerceSimple: value to: #'AbstractInstruction *')) ifTrue:
+			[value := (cogit cCoerceSimple: value to: #'AbstractInstruction *') address]].
+	isPCRelative ifTrue:
 		[offset := value - (address + 7).
 		 machineCode
 			at: 0 put: (self rexR: reg x: 0 b: 0);
@@ -119,11 +120,12 @@ CogInLineLiteralsX64Compiler >> concretizeMovePatcheableC32R [
 CogInLineLiteralsX64Compiler >> concretizePushCw [
 	"Will get inlined into concretizeAt: switch."
 	<inline: true>
-	| value offset |
+	| value offset isPCRelative |
 	value := operands at: 0.
-	(self isAnInstruction: (cogit cCoerceSimple: value to: #'AbstractInstruction *')) ifTrue:
-		[value := (cogit cCoerceSimple: value to: #'AbstractInstruction *') address].
-	(cogit addressIsInCurrentCompilation: value) ifTrue:
+	(isPCRelative := self inCurrentCompilation: value) ifTrue:
+		[(self isAnInstruction: (cogit cCoerceSimple: value to: #'AbstractInstruction *')) ifTrue:
+			[value := (cogit cCoerceSimple: value to: #'AbstractInstruction *') address]].
+	isPCRelative ifTrue:
 		[offset := value - (address + 7).
 		 machineCode
 			at: 0 put: (self rexR: RISCTempReg x: 0 b: 0);
