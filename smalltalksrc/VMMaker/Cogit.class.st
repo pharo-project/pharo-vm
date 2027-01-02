@@ -176,7 +176,8 @@ Class {
 		'cStackAlignment',
 		'expectedSPAlignment',
 		'expectedFPAlignment',
-		'codeModified',
+		'modifiedCodeStart',
+		'modifiedCodeEnd',
 		'maxLitIndex',
 		'ceMethodAbortTrampoline',
 		'cePICAbortTrampoline',
@@ -499,6 +500,8 @@ Cogit class >> declareCVarsIn: aCCodeGenerator [
 		in: aCCodeGenerator.
 	aCCodeGenerator declareVar: #fixups type: #'BytecodeFixup *'.
 	aCCodeGenerator
+		var: #modifiedCodeStart declareC: 'static usqInt modifiedCodeStart = 0';
+		var: #modifiedCodeEnd declareC: 'static usqInt modifiedCodeEnd = 0';
 		var: #jitCodeZoneWriteEnabled
 		declareC: 'int jitCodeZoneWriteEnabled = 0';
 		var: #ordinarySendTrampolines
@@ -6166,6 +6169,15 @@ Cogit >> flushICacheFrom: startAddress "<Integer>" to: endAddress [ "<Integer>"
 ]
 
 { #category : 'garbage collection' }
+Cogit >> flushModifiedCode [
+	"Flush the instruction cache for the code noted by noteCodeModifiedFrom:to: and not flushed yet."
+	<inline: false>
+	modifiedCodeEnd = 0 ifTrue: [^self].
+	self flushICacheFrom: modifiedCodeStart to: modifiedCodeEnd.
+	modifiedCodeEnd := 0
+]
+
+{ #category : 'garbage collection' }
 Cogit >> followForwardedLiteralsIn: cogMethod [
 
 	<api>
@@ -6219,8 +6231,8 @@ Cogit >> followForwardedMethods [
 			cogMethod := methodZone methodAfter: cogMethod ].
 		freedPIC ifTrue: [ self unlinkSendsToFree ] ]
 	flushingCacheWith: [  	
-		codeModified ifTrue: "After possibly updating inline caches we need to flush the icache."
-			[self flushICacheFrom: methodZoneBase asUnsignedInteger to: methodZone limitZony asUnsignedInteger]]
+		"After possibly rewriting code we need to flush the icache."
+		self flushModifiedCode]
 ]
 
 { #category : 'garbage collection' }
@@ -6238,14 +6250,14 @@ Cogit >> followMaybeObjRefInPICAt: mcpc [
 		[^objectMemory getMemoryMap isYoungObject: object].
 	subject := objectMemory followForwarded: object.
 	backEnd storeLiteral: subject beforeFollowingAddress: mcpc.
-	codeModified := true.
+	literalsManager noteLiteralModifiedAt: mcpc asUnsignedInteger.
 	^objectMemory getMemoryMap isYoungObject: subject
 ]
 
 { #category : 'garbage collection' }
 Cogit >> followMethodReferencesInPIC: aPIC [
 	"Remap all object references in the PIC.  Answer if any references are young.
-	Set codeModified if any modifications are made."
+	Note any modifications that are made."
 	
 	<var: #aPIC type: #'CogMethod *'>
 	| pc refersToYoung |
@@ -6325,8 +6337,8 @@ Cogit >> freeUnmarkedMachineCode [
 		freedMethod ifTrue:
 			[self unlinkSendsToFree]]
 	flushingCacheWith: [  	
-		codeModified ifTrue: "After possibly updating inline caches we need to flush the icache."
-			[self flushICacheFrom: methodZoneBase asUnsignedInteger to: methodZone limitZony asUnsignedInteger]]
+		"After possibly rewriting code we need to flush the icache."
+		self flushModifiedCode]
 ]
 
 { #category : 'compile abstract instructions' }
@@ -8147,6 +8159,7 @@ Cogit >> initialize [
 	statCompileMethodCount := 0.
 	statCompileMethodUsecs := 0.
 	jitCodeZoneWriteEnabled := false.
+	modifiedCodeStart := modifiedCodeEnd := 0.
 ]
 
 { #category : 'initialization' }
@@ -8873,7 +8886,7 @@ Cogit >> mapObjectReferencesInGeneratedRuntime [
 		 mappedLiteral := objectRepresentation remapObject: literal.
 		 mappedLiteral ~= literal ifTrue:
 			[literalsManager storeLiteral: mappedLiteral atAnnotatedAddress: mcpc using: backEnd.
-			 codeModified := true]]
+			 literalsManager noteLiteralModifiedAt: mcpc asUnsignedInteger]]
 ]
 
 { #category : 'jit - api' }
@@ -8903,7 +8916,7 @@ Cogit >> mapObjectReferencesInMachineCodeForBecome [
 	
 		hasYoungObj := false.
 		hasYoungObjPtr := (self addressOf: hasYoungObj put: [:val| hasYoungObj := val]) asInteger.
-		codeModified := freedPIC := false.
+		freedPIC := false.
 		self mapObjectReferencesInGeneratedRuntime.
 		cogMethod := self cCoerceSimple: methodZoneBase to: #'CogMethod *'.
 		[cogMethod < methodZone limitZony] whileTrue:
@@ -8972,8 +8985,8 @@ Cogit >> mapObjectReferencesInMachineCodeForBecome [
 		freedPIC ifTrue:
 			[self unlinkSendsToFree].
 	] flushingCacheWith: 	[ 		
-		codeModified ifTrue: "After updating oops in inline caches we need to flush the icache."
-			[self flushICacheFrom: codeBase asUnsignedInteger to: methodZone limitZony asUnsignedInteger] ]
+		"After possibly rewriting code we need to flush the icache."
+		self flushModifiedCode ]
 	
 ]
 
@@ -8986,7 +8999,6 @@ Cogit >> mapObjectReferencesInMachineCodeForFullGC [
 	<var: #cogMethod type: #'CogMethod *'>
 
 	self enableCodeZoneWriteDuring: [  
-		codeModified := false.
 		self mapObjectReferencesInGeneratedRuntime.
 		cogMethod := self cCoerceSimple: methodZoneBase to: #'CogMethod *'.
 		[cogMethod < methodZone limitZony] whileTrue:
@@ -9010,8 +9022,8 @@ Cogit >> mapObjectReferencesInMachineCodeForFullGC [
 			cogMethod := methodZone methodAfter: cogMethod].
 			methodZone pruneYoungReferrers.
 	] flushingCacheWith: 	[ 		
-		codeModified ifTrue: "After updating oops in inline caches we need to flush the icache."
-			[self flushICacheFrom: codeBase asUnsignedInteger to: methodZone limitZony asUnsignedInteger] ]
+		"After possibly rewriting code we need to flush the icache."
+		self flushModifiedCode ]
 	
 
 ]
@@ -9028,7 +9040,6 @@ Cogit >> mapObjectReferencesInMachineCodeForYoungGC [
 	self enableCodeZoneWriteDuring: [   
 		hasYoungObj := false.
 		hasYoungObjPtr := (self addressOf: hasYoungObj put: [:val| hasYoungObj := val]) asInteger.
-		codeModified := false.
 		pointer := methodZone youngReferrers.
 		[pointer < methodZone zoneEnd] whileTrue:
 			[self assert: hasYoungObj not.
@@ -9057,15 +9068,15 @@ Cogit >> mapObjectReferencesInMachineCodeForYoungGC [
 			 pointer := pointer + objectMemory wordSize].
 		methodZone pruneYoungReferrers.
 	] flushingCacheWith: 	[ 		
-		codeModified ifTrue: "After updating oops in inline caches we need to flush the icache."
-			[self flushICacheFrom: codeBase asUnsignedInteger to: methodZone limitZony asUnsignedInteger] ]
+		"After possibly rewriting code we need to flush the icache."
+		self flushModifiedCode ]
 
 ]
 
 { #category : 'garbage collection' }
 Cogit >> mapObjectReferencesInPIC: aPIC [
 	"Remap all object references in the PIC.  Answer if any references are young.
-	Set codeModified if any modifications are made."
+	Note any modifications that are made."
 	
 	<var: #aPIC type: #'CogMethod *'>
 	| pc refersToYoung |
@@ -9155,7 +9166,6 @@ Cogit >> markAndTraceMachineCodeForNewSpaceGC [
 	self enableCodeZoneWriteDuring: [ 
 		objectMemory leakCheckNewSpaceGC ifTrue:
 			[self assert: self allMachineCodeObjectReferencesValid].
-		codeModified := false.
 		pointer := methodZone youngReferrers.
 		[pointer < methodZone zoneEnd] whileTrue:
 			[cogMethod := coInterpreter cCoerceSimple: (objectMemory longAt: pointer) to: #'CogMethod *'.
@@ -9174,8 +9184,8 @@ Cogit >> markAndTraceMachineCodeForNewSpaceGC [
 			[self assert: self allMachineCodeObjectReferencesValid].
 
 	] flushingCacheWith: 	[ 		
-		codeModified ifTrue: "After updating oops in inline caches we need to flush the icache."
-			[self flushICacheFrom: codeBase asUnsignedInteger to: methodZone limitZony asUnsignedInteger] ]
+		"After possibly rewriting code we need to flush the icache."
+		self flushModifiedCode ]
 
 ]
 
@@ -9190,7 +9200,6 @@ Cogit >> markAndTraceMachineCodeOfMarkedMethods [
 	self enableCodeZoneWriteDuring: [  
 		objectMemory leakCheckFullGC ifTrue:
 			[self assert: self allMachineCodeObjectReferencesValid].
-		codeModified := false.
 		self markAndTraceObjectReferencesInGeneratedRuntime.
 		cogMethod := self cCoerceSimple: methodZoneBase to: #'CogMethod *'.
 		[cogMethod < methodZone limitZony] whileTrue:
@@ -9205,8 +9214,8 @@ Cogit >> markAndTraceMachineCodeOfMarkedMethods [
 		objectMemory leakCheckFullGC ifTrue:
 			[self assert: self allMachineCodeObjectReferencesValid]
 	] flushingCacheWith: 	[ 		
-		codeModified ifTrue: "After updating oops in inline caches we need to flush the icache."
-			[self flushICacheFrom: codeBase asUnsignedInteger to: methodZone limitZony asUnsignedInteger] ]
+		"After possibly rewriting code we need to flush the icache."
+		self flushModifiedCode ]
 	
 ]
 
@@ -9274,7 +9283,6 @@ Cogit >> markAndTraceOrFreeMachineCodeForFullGC [
 	self enableCodeZoneWriteDuring: [ 
 		objectMemory leakCheckFullGC ifTrue:
 			[self assert: self allMachineCodeObjectReferencesValid].
-		codeModified := false.
 		self markAndTraceObjectReferencesInGeneratedRuntime.
 		cogMethod := self cCoerceSimple: methodZoneBase to: #'CogMethod *'.
 		[cogMethod < methodZone limitZony] whileTrue:
@@ -9284,8 +9292,8 @@ Cogit >> markAndTraceOrFreeMachineCodeForFullGC [
 			[self assert: self allMachineCodeObjectReferencesValid].
 
 	] flushingCacheWith: 	[ 		
-		codeModified ifTrue: "After updating oops in inline caches we need to flush the icache."
-			[self flushICacheFrom: codeBase asUnsignedInteger to: methodZone limitZony asUnsignedInteger] ]
+		"After possibly rewriting code we need to flush the icache."
+		self flushModifiedCode ]
 	
 ]
 
@@ -9316,7 +9324,7 @@ Cogit >> markLiterals: annotation pc: mcpc method: cogMethod [
 				markAndTraceLiteral: literal
 				in: (self cCoerceSimple: cogMethod to: #'CogMethod *')
 				atpc: mcpc asUnsignedInteger) ifTrue:
-			[codeModified := true]].
+			[literalsManager noteLiteralModifiedAt: mcpc asUnsignedInteger]].
 
 	(self isPureSendAnnotation: annotation) ifTrue:
 		[self entryCacheTagAndCouldBeObjectAt: mcpc annotation: annotation into:
@@ -9326,7 +9334,7 @@ Cogit >> markLiterals: annotation pc: mcpc method: cogMethod [
 						markAndTraceCacheTagLiteral: cacheTag
 						in: (self cCoerceSimple: cogMethod to: #'CogMethod *')
 						atpc: mcpc asUnsignedInteger) ifTrue:
-					["cacheTag is selector" codeModified := true]]]].
+					["cacheTag is selector" literalsManager noteLiteralModifiedAt: mcpc asUnsignedInteger]]]].
 
 	^0 "keep scanning"
 ]
@@ -9342,7 +9350,7 @@ Cogit >> markLiteralsAndUnlinkIfUnmarkedSend: annotation pc: mcpc method: cogMet
 				markAndTraceLiteral: literal
 				in: (self cCoerceSimple: cogMethod to: #'CogMethod *')
 				atpc: mcpc asUnsignedInteger) ifTrue:
-			[codeModified := true]].
+			[literalsManager noteLiteralModifiedAt: mcpc asUnsignedInteger]].
 
 	(self isPureSendAnnotation: annotation) ifTrue:
 		[self entryCacheTagAndCouldBeObjectAt: mcpc annotation: annotation into:
@@ -9367,7 +9375,7 @@ Cogit >> markLiteralsAndUnlinkIfUnmarkedSend: annotation pc: mcpc method: cogMet
 							markAndTraceCacheTagLiteral: cacheTag
 							in: (self cCoerceSimple: cogMethod to: #'CogMethod *')
 							atpc: mcpc asUnsignedInteger) ifTrue:
-						[codeModified := true]]]].
+						[literalsManager noteLiteralModifiedAt: mcpc asUnsignedInteger]]]].
 
 	^0 "keep scanning"
 ]
@@ -9810,6 +9818,27 @@ Cogit >> noTargetsFreeInPIC: aPIC [
 	
 	<var: #aPIC type: #'CogMethod *'>
 	^(self picHasFreedTargets: aPIC) not
+]
+
+{ #category : 'garbage collection' }
+Cogit >> noteCodeModifiedFrom: startAddress to: endAddress [
+	"The instructions from startAddress up to endAddress have been rewritten.  Remember them for
+	 flushModifiedCode.  Rewritten instructions come in ascending order most of the time, so one
+	 range is enough: one that is close to the noted range extends it, and one that is far from it
+	 has the noted range flushed first.  Close means that flushing the lines in between costs less
+	 than the barriers of one more flush (on a Neoverse N1 some 1400ns against 140ns for a line)."
+	<var: #startAddress type: #usqInt>
+	<var: #endAddress type: #usqInt>
+	<inline: false>
+	modifiedCodeEnd ~= 0 ifTrue:
+		[(startAddress <= (modifiedCodeEnd + 512)
+		  and: [endAddress + 512 >= modifiedCodeStart]) ifTrue:
+			[startAddress < modifiedCodeStart ifTrue: [modifiedCodeStart := startAddress].
+			 endAddress > modifiedCodeEnd ifTrue: [modifiedCodeEnd := endAddress].
+			 ^self].
+		 self flushModifiedCode].
+	modifiedCodeStart := startAddress.
+	modifiedCodeEnd := endAddress
 ]
 
 { #category : 'initialization' }
@@ -10938,7 +10967,7 @@ Cogit >> remapIfObjectRef: annotation pc: mcpc hasYoung: hasYoungPtr [
 			[mappedLiteral := objectRepresentation remapObject: literal.
 			 literal ~= mappedLiteral ifTrue:
 				[literalsManager storeLiteral: mappedLiteral atAnnotatedAddress: mcpc asUnsignedInteger using: backEnd.
-				 codeModified := true].
+				 literalsManager noteLiteralModifiedAt: mcpc asUnsignedInteger].
 			 (hasYoungPtr ~= 0
 			  and: [objectMemory isYoung: mappedLiteral]) ifTrue:
 				[(self cCoerceSimple: hasYoungPtr to: #'sqInt *') at: 0 put: true]]].
@@ -10951,7 +10980,7 @@ Cogit >> remapIfObjectRef: annotation pc: mcpc hasYoung: hasYoungPtr [
 				[mappedCacheTag := objectRepresentation remapObject: cacheTag.
 				 cacheTag ~= mappedCacheTag ifTrue:
 					[backEnd rewriteInlineCacheTag: mappedCacheTag at: mcpc asUnsignedInteger.
-					 codeModified := true].
+					 literalsManager noteLiteralModifiedAt: mcpc asUnsignedInteger].
 				 (hasYoungPtr ~= 0
 				  and: [objectMemory isYoung: mappedCacheTag]) ifTrue:
 					[(self cCoerceSimple: hasYoungPtr to: #'sqInt *') at: 0 put: true]].
@@ -10981,7 +11010,7 @@ Cogit >> remapMaybeObjRefInPICAt: mcpc [
 	subject := objectRepresentation remapOop: object.
 	object ~= subject ifTrue:
 		[backEnd storeLiteral: subject beforeFollowingAddress: mcpc.
-		 codeModified := true].
+		 literalsManager noteLiteralModifiedAt: mcpc asUnsignedInteger].
 	^objectMemory getMemoryMap isYoungObject: subject
 ]
 
@@ -11678,12 +11707,7 @@ Cogit >> unlinkAllSends [
 					[cogMethod cmType ~= CMFree ifTrue:
 						[methodZone freeMethod: cogMethod]].
 			cogMethod := methodZone methodAfter: cogMethod]]
- 	flushingCacheWith: [ 
-		"After updating inline caches we need to flush the icache."
-		(methodZoneBase asUnsignedInteger < methodZone limitZony asUnsignedInteger) ifTrue: [ 
-			1halt. "Why it is not working?"
-			 self flushICacheFrom: methodZoneBase asUnsignedInteger to: methodZone limitZony asUnsignedInteger]
-		 ]
+ 	flushingCacheWith: [ self flushModifiedCode ]
 ]
 
 { #category : 'in-line cacheing' }
@@ -11793,13 +11817,13 @@ Cogit >> unlinkIfLinkedSendToFree: annotation pc: mcpc ignored: superfluity [
 { #category : 'in-line cacheing' }
 Cogit >> unlinkSendAt: mcpc targetMethod: targetMethod sendTable: sendTable [
 	<inline: true>
-	| unlinkedRoutine |
+	| unlinkedRoutine extent |
 	unlinkedRoutine := sendTable at: (targetMethod cmNumArgs min: NumSendTrampolines - 1).
-	backEnd
+	extent := backEnd
 		rewriteInlineCacheAt: mcpc asInteger
 		tag: (self inlineCacheValueForSelector: targetMethod selector in: enumeratingCogMethod at: (self cCoerceSimple: mcpc to: #sqInt))
 		target: unlinkedRoutine.
-	codeModified := true
+	self noteCodeModifiedFrom: mcpc asUnsignedInteger - extent to: mcpc asUnsignedInteger
 ]
 
 { #category : 'jit - api' }
@@ -11813,7 +11837,7 @@ Cogit >> unlinkSendsLinkedForInvalidClasses [
 
 self enableCodeZoneWriteDuring:  [  	
 	cogMethod := self cCoerceSimple: methodZoneBase to: #'CogMethod *'.
-	codeModified := freedPIC := false.
+	freedPIC := false.
 	[cogMethod < methodZone limitZony] whileTrue:
 		[cogMethod cmType = CMMethod
 			ifTrue:
@@ -11829,8 +11853,8 @@ self enableCodeZoneWriteDuring:  [
 	freedPIC
 		ifTrue: [self unlinkSendsToFree]]
 	 flushingCacheWith: [ 
-		codeModified ifTrue: "After possibly updating inline caches we need to flush the icache."
-			[self flushICacheFrom: methodZoneBase asUnsignedInteger to: methodZone limitZony asUnsignedInteger] ].
+		"After possibly rewriting code we need to flush the icache."
+		self flushModifiedCode ].
 ]
 
 { #category : 'jit - api' }
@@ -11876,7 +11900,6 @@ Cogit >> unlinkSendsOf: selector isMNUSelector: isMNUSelector [
 		[^self].
 
 	self enableCodeZoneWriteDuring: [   
-		codeModified := false.
 		cogMethod := self cCoerceSimple: methodZoneBase to: #'CogMethod *'.
 		[cogMethod < methodZone limitZony] whileTrue:
 			[cogMethod cmType = CMMethod ifTrue:
@@ -11885,8 +11908,8 @@ Cogit >> unlinkSendsOf: selector isMNUSelector: isMNUSelector [
 					 arg: selector].
 			cogMethod := methodZone methodAfter: cogMethod]]
 		flushingCacheWith: [ 
-			codeModified ifTrue: "After possibly updating inline caches we need to flush the icache."
-				[self flushICacheFrom: methodZoneBase asUnsignedInteger to: methodZone limitZony asUnsignedInteger]]
+			"After possibly rewriting code we need to flush the icache."
+			self flushModifiedCode]
 ]
 
 { #category : 'jit - api' }
@@ -11903,7 +11926,7 @@ Cogit >> unlinkSendsTo: targetMethodObject andFreeIf: freeIfTrue [
 		[^self].
 	targetMethod := coInterpreter cogMethodOf: targetMethodObject.
 	methodZoneBase ifNil: [^self].
-	codeModified := freedPIC := false.
+	freedPIC := false.
 	cogMethod := self cCoerceSimple: methodZoneBase to: #'CogMethod *'.
 
 	self enableCodeZoneWriteDuring: [  
@@ -11922,8 +11945,7 @@ Cogit >> unlinkSendsTo: targetMethodObject andFreeIf: freeIfTrue [
 			freeIfTrue ifTrue: [self freeMethod: targetMethod].
 			freedPIC
 				ifTrue: [self unlinkSendsToFree]]  
-		flushingCacheWith: [ (freedPIC not and: [ codeModified ]) 
-			ifTrue: [ self flushICacheFrom: methodZoneBase asUnsignedInteger to: methodZone limitZony asUnsignedInteger ] ] 
+		flushingCacheWith: [ self flushModifiedCode ]
 		
 ]
 
@@ -11937,7 +11959,6 @@ Cogit >> unlinkSendsToFree [
 
 	methodZoneBase ifNil: [^self].
 	
-	codeModified := false.
 	cogMethod := self cCoerceSimple: methodZoneBase to: #'CogMethod *'.
 	[cogMethod < methodZone limitZony] whileTrue:
 		[cogMethod cmType = CMMethod

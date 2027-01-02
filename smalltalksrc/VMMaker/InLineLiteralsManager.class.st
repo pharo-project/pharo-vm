@@ -91,6 +91,15 @@ InLineLiteralsManager >> mustDumpLiterals: currentOpcodeIndex [
 	^false
 ]
 
+{ #category : 'garbage collection' }
+InLineLiteralsManager >> noteLiteralModifiedAt: address [
+	"An in-line literal is part of the instructions that precede address, so changing it changes code.
+	 No back end needs more than 32 bytes to load a literal and to call."
+	<var: #address type: #usqInt>
+	<inline: true>
+	cogit noteCodeModifiedFrom: address - 32 to: address
+]
+
 { #category : 'compile abstract instructions' }
 InLineLiteralsManager >> resetForRecompile [
 ]
