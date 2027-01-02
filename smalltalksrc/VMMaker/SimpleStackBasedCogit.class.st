@@ -9,7 +9,6 @@ Class {
 		'primSetFunctionLabel',
 		'primInvokeInstruction',
 		'externalPrimCallOffsets',
-		'externalPrimJumpOffsets',
 		'externalSetPrimOffsets',
 		'introspectionDataIndex',
 		'introspectionData'
@@ -62,8 +61,6 @@ SimpleStackBasedCogit class >> declareCVarsIn: aCCodeGenerator [
 	aCCodeGenerator
 		var: #externalPrimCallOffsets
 			declareC: 'sqInt externalPrimCallOffsets[MaxNumArgs + 1]';
-		var: #externalPrimJumpOffsets
-			declareC: 'sqInt externalPrimJumpOffsets[MaxNumArgs + 1]';
 		var: #externalSetPrimOffsets
 			declareC: 'sqInt externalSetPrimOffsets[MaxNumArgs + 1]';
 		var: #primSetFunctionLabel type: #'AbstractInstruction *';
@@ -647,17 +644,16 @@ SimpleStackBasedCogit >> compileInterpreterPrimitiveMayCallBack: primitiveRoutin
 	"Invoke the primitive"
 	self PrefetchAw: coInterpreter primFailCodeAddress.
 
-			"Sideways call the C primitive routine so that we return through cePrimReturnEnterCogCode."
+			"Jump to cePrimReturnEnterCogCode, which calls the C primitive routine through primitiveFunctionPointer.
+			  The call is there and not here because this method may move while the primitive runs."
 			"On Spur ceActivateFailingPrimitiveMethod: would like to retry if forwarders
 			  are found. So insist on PrimCallNeedsPrimitiveFunction being set too."
 			 self assert: (flags anyMask: PrimCallNeedsPrimitiveFunction).
-			 backEnd
-				genMarshallNArgs: 0 arg: 0 arg: 0 arg: 0 arg: 0;
-				genSubstituteReturnAddress:
-					((flags anyMask: PrimCallCollectsProfileSamples)
-						ifTrue: [cePrimReturnEnterCogCodeProfiling]
-						ifFalse: [cePrimReturnEnterCogCode]).
-			 primInvokeInstruction := self JumpFullRT: primitiveRoutine asInteger.
+			 backEnd genMarshallNArgs: 0 arg: 0 arg: 0 arg: 0 arg: 0.
+			 primInvokeInstruction := self JumpFullRT:
+				((flags anyMask: PrimCallCollectsProfileSamples)
+					ifTrue: [cePrimReturnEnterCogCodeProfiling]
+					ifFalse: [cePrimReturnEnterCogCode]).
 			
 
 	(flags anyMask: PrimCallCollectsProfileSamples) ifTrue:
@@ -1742,7 +1738,9 @@ SimpleStackBasedCogit >> genPrimReturn [
 
 { #category : 'initialization' }
 SimpleStackBasedCogit >> genPrimReturnEnterCogCodeEnilopmart: profiling [
-	"Generate the substitute return code for an external or FFI primitive call.
+	"Generate the code that calls an external or FFI primitive, primitiveFunctionPointer, and returns from it.
+	 Calling it, instead of jumping to it with a substitute return address, keeps calls and returns paired, as
+	 the processor needs to predict the return of the primitive and those of the senders.
 	 On success simply return, extracting numArgs from newMethod.
 	 On primitive failure call ceActivateFailingPrimitiveMethod: newMethod."
 	| jmpSample continuePostSample jmpFail |
@@ -1750,6 +1748,8 @@ SimpleStackBasedCogit >> genPrimReturnEnterCogCodeEnilopmart: profiling [
 	<var: #continuePostSample type: #'AbstractInstruction *'>
 	<var: #jmpFail type: #'AbstractInstruction *'>
 	self zeroOpcodeIndex.
+	self MoveAw: coInterpreter primitiveFunctionPointerAddress R: TempReg.
+	self CallR: TempReg.
 	backEnd hasVarBaseRegister ifTrue:
 		[self MoveCq: self varBaseAddress R: VarBaseReg]. "Must happen sometime"
 
@@ -3071,19 +3071,17 @@ SimpleStackBasedCogit >> putSelfInReceiverResultReg [
 SimpleStackBasedCogit >> recordCallOffsetIn: cogMethod [
 	<api>
 	<var: #cogMethod type: #'CogMethod *'>
-	| offset offsetTable |
-	<var: #offsetTable type: #'sqInt *'>
+	| offset |
 	offset := primSetFunctionLabel address - cogMethod asInteger.
 	(externalSetPrimOffsets at: cogMethod cmNumArgs) isNil
 		ifTrue: [externalSetPrimOffsets at: cogMethod cmNumArgs put: offset]
 		ifFalse: [self assert: (externalSetPrimOffsets at: cogMethod cmNumArgs) = offset].
-	offsetTable := primInvokeInstruction isJump
-						ifTrue: [externalPrimJumpOffsets]
-						ifFalse: [externalPrimCallOffsets].
+	"A primitive that may call back is called through primitiveFunctionPointer; there is no call to rewrite."
+	primInvokeInstruction isJump ifTrue: [^self].
 	offset := primInvokeInstruction address + primInvokeInstruction machineCodeSize - cogMethod asInteger.
-	(offsetTable at: cogMethod cmNumArgs) isNil
-		ifTrue: [offsetTable at: cogMethod cmNumArgs put: offset]
-		ifFalse: [self assert: (offsetTable at: cogMethod cmNumArgs) = offset]
+	(externalPrimCallOffsets at: cogMethod cmNumArgs) isNil
+		ifTrue: [externalPrimCallOffsets at: cogMethod cmNumArgs put: offset]
+		ifFalse: [self assert: (externalPrimCallOffsets at: cogMethod cmNumArgs) = offset]
 ]
 
 { #category : 'testing' }
@@ -3140,19 +3138,15 @@ SimpleStackBasedCogit >> rewritePrimInvocationIn: cogMethod to: primFunctionPoin
 		flags := self
 			         primitivePropertyFlags: primIndex
 			         primitiveDescriptor: self primitiveDescriptor.
+		address := cogMethod asUnsignedInteger
+		           + (externalSetPrimOffsets at: cogMethod cmNumArgs).
 		(flags anyMask: PrimCallNeedsPrimitiveFunction) ifTrue: [ 
 			backEnd
 				storeLiteral: primFunctionPointer asUnsignedInteger
-				beforeFollowingAddress: cogMethod asUnsignedInteger
-					+ (externalSetPrimOffsets at: cogMethod cmNumArgs) ].
-		"See compileInterpreterPrimitive:"
+				beforeFollowingAddress: address ].
+		"See compileInterpreterPrimitive: and compileInterpreterPrimitiveMayCallBack:flags:"
 		(flags anyMask: PrimCallMayCallBack)
-			ifTrue: [ 
-				address := cogMethod asUnsignedInteger
-				           + (externalPrimJumpOffsets at: cogMethod cmNumArgs).
-				extent := backEnd
-					          rewriteJumpFullAt: address
-					          target: primFunctionPointer asUnsignedInteger ]
+			ifTrue: [ extent := 0 ]
 			ifFalse: [ 
 				address := cogMethod asUnsignedInteger
 				           + (externalPrimCallOffsets at: cogMethod cmNumArgs).
@@ -3184,7 +3178,6 @@ SimpleStackBasedCogit >> setInterpreter: aCoInterpreter [
 	<doNotGenerate>
 	super setInterpreter: aCoInterpreter.
 	primitiveGeneratorTable := self class primitiveTable.
-	externalPrimJumpOffsets := CArrayAccessor on: (Array new: MaxNumArgs + 1).
 	externalPrimCallOffsets := CArrayAccessor on: (Array new: MaxNumArgs + 1).
 	externalSetPrimOffsets := CArrayAccessor on: (Array new: MaxNumArgs + 1)
 ]
@@ -3290,7 +3283,6 @@ SimpleStackBasedCogit >> voidCogCompiledCode [
 	methodZone clearCogCompiledCode.
 	0 to: MaxNumArgs do:
 		[:i|
-		externalPrimJumpOffsets at: i put: nil.
 		externalPrimCallOffsets at: i put: nil.
 		externalSetPrimOffsets at: i put: nil]
 ]

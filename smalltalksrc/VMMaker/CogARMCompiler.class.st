@@ -513,6 +513,7 @@ CogARMCompiler >> computeMaximumSize [
 		"Control"
 		[Call]					-> [^4].
 		[CallFull]				-> [^self literalLoadInstructionBytes + 4].
+		[CallR]					-> [^4].
 		[JumpR]					-> [^4].
 		[Jump]					-> [^4].
 		[JumpFull]				-> [^self literalLoadInstructionBytes + 4].
@@ -860,6 +861,16 @@ CogARMCompiler >> concretizeCallFull [
 	self machineCodeAt: instrOffset put: (self blx: ConcreteIPReg).
 	self assert: instrOffset = self literalLoadInstructionBytes.
 	^machineCodeSize := instrOffset + 4
+]
+
+{ #category : 'generate machine code - concretize' }
+CogARMCompiler >> concretizeCallR [
+	"Will get inlined into concretizeAt: switch."
+	<inline: true>
+	| reg |
+	reg := operands at: 0.
+	self machineCodeAt: 0 put: (self blx: reg).
+	^machineCodeSize := 4
 ]
 
 { #category : 'generate machine code - concretize' }
@@ -1907,6 +1918,7 @@ CogARMCompiler >> dispatchConcretize [
 		"Control"
 		[Call]						-> [^self concretizeCall]. "call code within code space"
 		[CallFull]					-> [^self concretizeCallFull]. "call code anywhere in address space"
+		[CallR]						-> [^self concretizeCallR].
 		[JumpR]						-> [^self concretizeJumpR].
 		[JumpFull]					-> [^self concretizeJumpFull]."jump within address space"
 		[JumpLong]					-> [^self concretizeConditionalJump: AL]."jumps witihn code space"
