@@ -226,6 +226,14 @@ OutOfLineLiteralsManager >> mustDumpLiterals: currentOpcodeIndex [
 	  and: [currentOpcodeIndex - firstOpcodeIndex >= cogit backEnd outOfLineLiteralOpcodeLimit]
 ]
 
+{ #category : 'garbage collection' }
+OutOfLineLiteralsManager >> noteLiteralModifiedAt: address [
+	"An out-of-line literal is data: the instructions that use it load it through the data cache,
+	 so there is nothing to flush from the instruction cache."
+	<var: #address type: #usqInt>
+	<inline: true>
+]
+
 { #category : 'initialization' }
 OutOfLineLiteralsManager >> resetForRecompile [
 	<inline: true>
