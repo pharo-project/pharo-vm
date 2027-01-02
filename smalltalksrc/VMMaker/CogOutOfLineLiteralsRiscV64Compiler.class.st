@@ -927,6 +927,7 @@ CogOutOfLineLiteralsRiscV64Compiler >> computeMaximumSize [
 			"Control"
 			([ Call ]                 -> [ ^ self callInstructionByteSize ]).
 			([ CallFull ]             -> [ ^ self literalLoadInstructionBytes + 4 ]).
+			([ CallR ]                -> [ ^ 4 ]).
 			([ JumpR ]                -> [ ^ 4 ]).
 			([ Jump ]                 -> [ ^ 4 ]).
 			([ JumpFull ]             -> [ ^ self literalLoadInstructionBytes + 4 ]).
@@ -1708,6 +1709,16 @@ CogOutOfLineLiteralsRiscV64Compiler >> concretizeCallFull [
 	instrOffset := self loadLiteralInRegister: ConcreteIPReg.
 	self machineCodeAt: instrOffset put: (self jumpTo: ConcreteIPReg withOffset: 0 andStorePreviousPCPlus4in: LR). 
 	^ machineCodeSize := instrOffset + 4
+]
+
+{ #category : 'concretization' }
+CogOutOfLineLiteralsRiscV64Compiler >> concretizeCallR [
+	"Will get inlined into concretizeAt: switch."
+	<inline: true>
+	| reg |
+	reg := operands at: 0.
+	self machineCodeAt: 0 put: (self jumpTo: reg withOffset: 0 andStorePreviousPCPlus4in: LR).
+	^ machineCodeSize := 4
 ]
 
 { #category : 'concretization' }
@@ -3709,6 +3720,7 @@ CogOutOfLineLiteralsRiscV64Compiler >> dispatchConcretize [
 		"Control"
 		[Call]					-> [ ^ self concretizeCall ].     "call code within code space"
 		[CallFull]			-> [ ^ self concretizeCallFull ]. "call code anywhere in address space"
+		[CallR]				-> [ ^ self concretizeCallR ].
 		[JumpR]				-> [ ^ self concretizeJumpR ].
 		[JumpFull]			-> [ ^ self concretizeJumpFull ]. "jump within address space"
 		[JumpLong]			-> [ ^ self concretizeJumpLong ]. "jumps witihn code space"

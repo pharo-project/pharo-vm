@@ -1498,7 +1498,7 @@ ceEnterCogCodePopReceiverReg
 	this is an enilopmart and not called from machine code
 
 cePrimReturnEnterCogCode
-	this is an enilopmart and not called from machine code
+	this is jumped to from a method whose primitive may call back; it calls the primitive, which returns into it
 
 ceTraceLinkedSendTrampoline
 	return pc left on stack because ceTraceLinkedSend always returns directly

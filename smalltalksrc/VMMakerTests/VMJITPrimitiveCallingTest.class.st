@@ -10,6 +10,44 @@ Class {
 }
 
 { #category : 'helpers' }
+VMJITPrimitiveCallingTest >> assertIsCalledPrimitiveThatMayCallBack [
+
+	"Run a method with a primitive that may call back, until the primitive is entered.
+	The instruction before its return address should be a call. Otherwise the processor does not predict
+	the return of the primitive, nor the returns of the senders above it."
+
+	| callingMethod returnAddress instructions |
+
+	"The primitive 173 is marked as mayCallBack"
+	interpreter primitiveTable at: 1 + 173 put: #primitiveThatDoNothingWithOneArgument.
+	callingMethod := self jitMethod: (self findMethod: #methodThatCallPrimitive173:).
+
+	self initStack.
+
+	machineSimulator invalidAccessHandler: [ :invalidAccess |
+		(cogit simulatedTrampolines at: invalidAccess address ifAbsent: [ nil ]) ifNotNil: [ :called |
+			self assert: called selector equals: #primitiveThatDoNothingWithOneArgument.
+			returnAddress := cogit backend hasLinkRegister
+				ifTrue: [ machineSimulator linkRegisterValue ]
+				ifFalse: [ machineSimulator peekAddress ].
+			instructions := machineSimulator disassembleFrom: (cogit codeEntryFor: returnAddress) opcodes: 4.
+			^ self assert: (instructions anySatisfy: [ :each |
+				each address + each size = returnAddress and: [
+					#( 'call' 'blr' 'blx' 'jalr' ) anySatisfy: [ :call |
+						each assemblyCodeString trimBoth beginsWith: call ] ] ]) ].
+		cogit handleSimulationTrap: (UnicornSimulationTrap simulator: machineSimulator error: invalidAccess).
+		true ].
+
+	self 
+		callCogMethod: callingMethod 
+		receiver: memory nilObject 
+		arguments: {memory falseObject}
+		returnAddress: callerAddress.
+
+	self fail: 'The primitive was not entered'
+]
+
+{ #category : 'helpers' }
 VMJITPrimitiveCallingTest >> initStack [
 
 	self createBaseFrame.
@@ -812,6 +850,22 @@ VMJITPrimitiveCallingTest >> testPrimitiveIsNotTracedIfNotCalled [
 
 ]
 
+{ #category : 'tests - may call back' }
+VMJITPrimitiveCallingTest >> testPrimitiveThatMayCallBackIsCalled [
+
+	self assertIsCalledPrimitiveThatMayCallBack
+]
+
+{ #category : 'tests - may call back' }
+VMJITPrimitiveCallingTest >> testPrimitiveThatMayCallBackIsCalledWhenProfiling [
+
+	"With a profile semaphore, the code that takes samples is generated"
+	interpreter profileSemaphore: self newZeroSizedObject.
+	interpreter nextProfileTick: 0.
+
+	self assertIsCalledPrimitiveThatMayCallBack
+]
+
 { #category : 'tests - fail fast' }
 VMJITPrimitiveCallingTest >> testPrimitiveWithPrimitiveFailExecutesFallbackCode [
 
@@ -906,4 +960,26 @@ VMJITPrimitiveCallingTest >> testPrimitiveWithoutFunctionExecutesFallbackCode [
 	self assert: machineSimulator receiverRegisterValue equals: (memory integerObjectOf: 42).
 	
 
+]
+
+{ #category : 'tests - may call back' }
+VMJITPrimitiveCallingTest >> testRewritingNamedPrimitiveCallsTheNewPrimitive [
+
+	"When a named primitive is found, or flushed, the methods that are already compiled have to call the new function."
+
+	| callingMethod |
+
+	interpreter primitiveFailCount: 0.
+	callingMethod := self jitMethod: (self findMethod: #methodThatCallNamedPrimitive:).
+	cogit rewritePrimInvocationIn: callingMethod to: #primitiveFailCounting.
+
+	self initStack.
+
+	self 
+		callCogMethod: callingMethod 
+		receiver: memory nilObject 
+		arguments: {memory nilObject}
+		returnAddress: callerAddress.
+
+	self assert: interpreter primitiveFailCount equals: 1
 ]
