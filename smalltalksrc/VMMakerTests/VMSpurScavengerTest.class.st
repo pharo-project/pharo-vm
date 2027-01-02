@@ -797,6 +797,38 @@ VMSpurScavengerTest >> testUnreferencedObjectGraphShouldNotSurviveScavenge [
 ]
 
 { #category : 'tests-6-scavenge-rememberedset' }
+VMSpurScavengerTest >> testYoungObjectBehindOldForwarderShouldSurviveScavenge [
+
+	"A scavenge does not look into the old objects that a remembered object refers to. If one of them
+	 was turned into a forwarder to a young object, the young object survives, because the forwarder is
+	 remembered itself."
+	| referrer oldObject youngObject otherYoungObject hash arrFrom arrTo |
+	oldObject := self newOldSpaceObjectWithSlots: 1.
+	referrer := self newOldSpaceArrayWithSlots: 2.
+	youngObject := self newObjectWithSlots: 1.
+	hash := memory hashBitsOf: youngObject.
+	otherYoungObject := self newZeroSizedObject.
+	memory storePointer: 0 ofObject: referrer withValue: oldObject.
+	memory storePointer: 1 ofObject: referrer withValue: otherYoungObject.
+	arrFrom := self newArrayWithSlots: 1.
+	arrTo := self newArrayWithSlots: 1.
+	memory storePointer: 0 ofObject: arrFrom withValue: oldObject.
+	memory storePointer: 0 ofObject: arrTo withValue: youngObject.
+	memory become: arrFrom with: arrTo twoWay: false copyHash: false.
+	self assert: (memory isForwarded: oldObject).
+	self assert: (memory isRemembered: oldObject).
+
+	2 timesRepeat: [
+		memory doScavenge: 1 "TenureByAge".
+		youngObject := memory followField: 0 ofObject: oldObject ].
+	youngObject := memory followField: 0 ofObject: referrer.
+
+	self assert: (memory isInNewSpace: youngObject).
+	self assert: youngObject >= memory scavenger pastSpace start.
+	self assert: (memory hashBitsOf: youngObject) equals: hash
+]
+
+{ #category : 'tests-6-scavenge-rememberedset' }
 VMSpurScavengerTest >> testYoungObjectRememberedFromOldObjectShouldSurviveScanvenge [
 
 	| oldObjectAddress rememberedObjectAddress rememberedObjectHash newRememberedObjectAddress |

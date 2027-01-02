@@ -948,8 +948,11 @@ SpurGenerationScavenger >> processWeakSurvivor: weakObj [
 	numStrongSlots to: (manager numSlotsOf: weakObj) - 1 do: [ :i | 
 		| referent |
 		referent := manager fetchPointer: i ofObject: weakObj.
-		"Referent could be forwarded due to scavenging or a become:, don't assume."
-		(manager isNonImmediate: referent) ifTrue: [ 
+		"An old referent survives every scavenge but the one of a full GC, which looks at its mark bit. Do not read its
+		 header otherwise (see scavengeReferentsOfFromOldSpace:).
+		 Referent could be forwarded due to scavenging or a become:, don't assume."
+		((manager isReallyYoung: referent) or: [
+			 tenureCriterion = MarkOnTenure and: [ manager isNonImmediate: referent ] ]) ifTrue: [ 
 			(manager isForwarded: referent) ifTrue: [ 
 				referent := manager followForwarded: referent.
 				"weakObj is either young or already in remembered table; no need to check"
@@ -1135,12 +1138,13 @@ SpurGenerationScavenger >> scavengeLoop [
 ]
 
 { #category : 'scavenger' }
-SpurGenerationScavenger >> scavengeReferentsOf: referrer additionalTestingBlock: additionalTestingBlock [
+SpurGenerationScavenger >> scavengeReferentsOf: referrer shouldVisitBlock: shouldVisitBlock additionalTestingBlock: additionalTestingBlock [
 	"scavengeReferentsOf: referrer inspects all the pointers in referrer.  If
 	 any are new objects, it has them moved to FutureSurvivorSpace, and
 	 answers truth. If there are no new referents, it answers falsity. To handle
 	 weak arrays, if the referrer is weak only scavenge strong slots and answer
-	 true so that it won't be removed from the remembered set until later."
+	 true so that it won't be removed from the remembered set until later.
+	 shouldVisitBlock answers whether a referent, which may be immediate or forwarded, is to be looked at."
 
 	<inline:#always>
 
@@ -1165,7 +1169,7 @@ SpurGenerationScavenger >> scavengeReferentsOf: referrer additionalTestingBlock:
 	0 to: numSlots - 1 do:
 		[:i| | referent newLocation |
 		referent := manager fetchPointer: i ofMaybeForwardedObject: referrer.
-		(manager isNonImmediate: referent) ifTrue:
+		(shouldVisitBlock value: referent) ifTrue:
 			["a forwarding pointer could be because of become: or scavenging."
 			 (manager isForwarded: referent) ifTrue:
 				[referent := manager followForwarded: referent].
@@ -1191,8 +1195,13 @@ SpurGenerationScavenger >> scavengeReferentsOfFromOldSpace: referrer [
 
 	<inline: #never>
 
+	"Only young referents are of interest here.  Do not even read the header of an old one: old objects lie all over
+	 the heap, so the read is a likely cache miss, and a large old object has one for every slot.
+	 An old referent may be a forwarder to a young object, due to a become:.  Such a forwarder is in the remembered
+	 set itself (see storePointer:ofForwarder:withValue:), so the young object is scavenged from there."
 	^ self 
 		scavengeReferentsOf: referrer 
+		shouldVisitBlock: [ :aReferent | manager isReallyYoung: aReferent ]
 		additionalTestingBlock: [ :aReferrer :aReferent :foundNewReferentOrIsWeakling | "Do nothing" ].
 ]
 
@@ -1210,6 +1219,7 @@ SpurGenerationScavenger >> scavengeReferentsOfFromPermSpace: referrer [
 	
 	returnValue := self
 		  scavengeReferentsOf: referrer
+		  shouldVisitBlock: [ :aReferent | manager isNonImmediate: aReferent ]
 		  additionalTestingBlock: [ :aReferrer :referent :foundNewReferentOrIsWeakling |
 				"We do the comparison like this, because it is important for the speed of the scavenger" 
 				((referent > trueObjOop) and: [ referent < permSpaceMinAddress ])
