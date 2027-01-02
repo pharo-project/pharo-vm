@@ -49,4 +49,6 @@ CallbackInvocation *queue_next_pending_callback();
 
 void initilizeCallbacks(int pharo_semaphore_index);
 
+int callback_try_pop(Runner *runner, CallbackInvocation *invocation);
+
 #endif
