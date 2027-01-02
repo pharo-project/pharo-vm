@@ -860,7 +860,7 @@ VMSpurScavengerTest >> testSufficientSpaceAfterGCSignalsLowSpaceWhenMaxOldSpaceS
 		excess := memory totalFreeOldSpace - newSpaceBudget + 1024.
 		slots := excess // memory wordSize.
 		memory splObj: 4 put: (self newOldSpaceObjectWithSlots: slots) ].
-	root := self newObjectWithSlots: 10.
+	root := self fullNewSpace.
 	memory splObj: 5 put: root.
 	memory scavenger setRawTenuringThreshold: memory scavenger eden limit.
 	memory setMaxOldSpaceSize: memory segmentManager totalBytesInSegments.
