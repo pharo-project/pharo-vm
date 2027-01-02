@@ -5031,6 +5031,9 @@ SpurMemoryManager >> expungeDuplicateAndUnmarkedClasses: expungeUnmarked [
 	 can create duplicate entries, and these duplicate entries wont match their
 	 identityHash. So expunge duplicates by eliminating unmarked entries that
 	 don't occur at their identityHash."
+	<inline: #never> "so that it takes no registers from the marking it follows"
+	| expungedAny |
+	expungedAny := false.
 	1 to: numClassTablePages - 1 do: "Avoid expunging the puns by not scanning the 0th page."
 		[:i| | classTablePage |
 		classTablePage := self fetchPointer: i ofObject: hiddenRootsObj.
@@ -5049,6 +5052,7 @@ SpurMemoryManager >> expungeDuplicateAndUnmarkedClasses: expungeUnmarked [
 					   or: [(self rawHashBitsOf: classOrNil) ~= classIndex]) ifTrue:
 						[
 						 self deny: (self isPermanent: classOrNil).
+						 expungedAny := true.
 						 self storePointerUnchecked: j
 							ofObject: classTablePage
 							withValue: nilObj.
@@ -5060,7 +5064,9 @@ SpurMemoryManager >> expungeDuplicateAndUnmarkedClasses: expungeUnmarked [
 						 classIndex < classTableIndex ifTrue:
 							[classTableIndex := classIndex]]]]].
 	"classTableIndex must never index the first page, which is reserved for classes known to the VM."
-	self assert: classTableIndex >= (1 << self classTableMajorIndexShift)
+	self assert: classTableIndex >= (1 << self classTableMajorIndexShift).
+	"A new class can get the index of an expunged one. No send may still be linked for it."
+	expungedAny ifTrue: [coInterpreter flushExpungedClassesInMethodZone]
 ]
 
 { #category : 'class table' }

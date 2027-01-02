@@ -10045,25 +10045,6 @@ Cogit >> picCompactAndIsNowEmpty: aPIC [
 ]
 
 { #category : 'in-line cacheing' }
-Cogit >> picHasForwardedClass: aPIC [ 
-	"The first case in a PIC doesn't have a class reference so we need only step over actually usd subsequent cases."
-	
-	| pc |
-	<var: #aPIC type: #'CogMethod *'>
-	"start by finding the address of the topmost case, the picNumCases'th one"
-	pc := (self addressOfEndOfCase: aPIC picNumCases inPIC: aPIC)
-				- backEnd jumpLongConditionalByteSize.
-	2 to: aPIC picNumCases do: 
-			[:i |  | classIndex |
-			classIndex := backEnd literal32BeforeFollowingAddress: pc.
-			(objectMemory isForwardedClassIndex: classIndex)
-				ifTrue: [^ true].
-			"since we started at the top, we can just add the case size each time to move on to the next case"
-			pc := pc + picCaseSize].
-	^ false
-]
-
-{ #category : 'in-line cacheing' }
 Cogit >> picHasFreedTargets: aPIC [
 	"scan the PIC for target methods that have been freed. "
 	
@@ -10084,6 +10065,27 @@ Cogit >> picHasFreedTargets: aPIC [
 			 targetMethod cmType = CMFree ifTrue:
 				[^true]]].
 	^false
+]
+
+{ #category : 'in-line cacheing' }
+Cogit >> picHasInvalidClass: aPIC [ 
+	"Answer if a case is for a forwarded class or for an index that no class has any more.
+	 The first case in a PIC doesn't have a class reference so we need only step over actually usd subsequent cases."
+	
+	| pc |
+	<var: #aPIC type: #'CogMethod *'>
+	"start by finding the address of the topmost case, the picNumCases'th one"
+	pc := (self addressOfEndOfCase: aPIC picNumCases inPIC: aPIC)
+				- backEnd jumpLongConditionalByteSize.
+	2 to: aPIC picNumCases do: 
+			[:i |  | classIndex |
+			classIndex := backEnd literal32BeforeFollowingAddress: pc.
+			((objectMemory isForwardedClassIndex: classIndex)
+				or: [(objectMemory isValidClassTag: classIndex) not])
+				ifTrue: [^ true].
+			"since we started at the top, we can just add the case size each time to move on to the next case"
+			pc := pc + picCaseSize].
+	^ false
 ]
 
 { #category : 'in-line cacheing' }
@@ -11806,7 +11808,8 @@ Cogit >> unlinkSendAt: mcpc targetMethod: targetMethod sendTable: sendTable [
 Cogit >> unlinkSendsLinkedForInvalidClasses [
 	<api>
 	<option: #SpurObjectMemory>
-	"Unlink all sends in cog methods whose class tag is that of a forwarded class."
+	"Unlink all sends in cog methods whose class tag is that of a forwarded class, or of
+	 a class that is not in the class table any more."
 	| cogMethod freedPIC |
 	<var: #cogMethod type: #'CogMethod *'>
 	methodZoneBase ifNil: [^self].
@@ -11822,14 +11825,15 @@ self enableCodeZoneWriteDuring:  [
 					 arg: 0]
 			ifFalse:
 				[(cogMethod cmType = CMPolymorphicIC
-				  and: [self picHasForwardedClass: cogMethod]) ifTrue:
+				  and: [self picHasInvalidClass: cogMethod]) ifTrue:
 					[methodZone freeMethod: cogMethod.
 					 freedPIC := true]].
 		cogMethod := methodZone methodAfter: cogMethod].
 	freedPIC
 		ifTrue: [self unlinkSendsToFree]]
 	 flushingCacheWith: [ 
-		codeModified ifTrue: "After possibly updating inline caches we need to flush the icache."
+		"unlinkSendsToFree resets codeModified, so a freed PIC can hide the sends unlinked before it."
+		(codeModified or: [freedPIC]) ifTrue: "After possibly updating inline caches we need to flush the icache."
 			[self flushICacheFrom: methodZoneBase asUnsignedInteger to: methodZone limitZony asUnsignedInteger] ].
 ]
 
