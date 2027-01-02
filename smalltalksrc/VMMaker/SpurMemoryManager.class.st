@@ -572,6 +572,8 @@ Class {
 		'signalLowSpace',
 		'checkForLeaks',
 		'needGCFlag',
+		'needFullGCBeforeScavenge',
+		'bytesTenuredDuringGC',
 		'heapMap',
 		'becomeEffectsFlags',
 		'pastSpaceStart',
@@ -708,6 +710,7 @@ SpurMemoryManager class >> declareCVarsIn: aCCodeGenerator [
 		var: #heapGrowthToSizeGCRatio type: #float;
 		var: #heapSizeAtPreviousGC type: #usqInt;
 		var: #totalFreeOldSpace type: #usqInt;
+		var: #bytesTenuredDuringGC type: #usqInt;
 		var: #maxOldSpaceSize type: #usqInt.
 	aCCodeGenerator var: #oldSpaceUsePriorToScavenge type: #sqLong.
 	aCCodeGenerator
@@ -4635,7 +4638,11 @@ SpurMemoryManager >> doMoveToPermSpace: objOop addToRememberedSet: shouldAddToRe
 SpurMemoryManager >> doScavenge: tenuringCriterion [
 	"The inner shell for scavenge, abstrascted out so globalGarbageCollect can use it."
 	<inline: false>
+	| usedBeforeScavenge usedAfterScavenge |
+	<var: #usedBeforeScavenge type: #usqInt>
+	<var: #usedAfterScavenge type: #usqInt>
 	self doAllocationAccountingForScavenge.
+	usedBeforeScavenge := segmentManager totalOldSpaceCapacity - totalFreeOldSpace.
 	gcPhaseInProgress := ScavengeInProgress.
 	pastSpaceStart := scavenger scavenge: tenuringCriterion.
 	self assert: (self
@@ -4645,6 +4652,9 @@ SpurMemoryManager >> doScavenge: tenuringCriterion [
 	freeStart := scavenger eden start.
 	self initSpaceForAllocationCheck: (self addressOf: scavenger eden) limit: scavengeThreshold.
 	gcPhaseInProgress := 0.
+	usedAfterScavenge := segmentManager totalOldSpaceCapacity - totalFreeOldSpace.
+	usedAfterScavenge > usedBeforeScavenge ifTrue: [
+		bytesTenuredDuringGC := bytesTenuredDuringGC + (usedAfterScavenge - usedBeforeScavenge) ].
 	self resetAllocationAccountingAfterGC
 ]
 
@@ -6357,9 +6367,12 @@ SpurMemoryManager >> growOldSpaceByAtLeast: minAmmount callingOperation: aString
 			total := segmentManager totalBytesInSegments.
 			total >= maxOldSpaceSize ifTrue: [
 					self
-						logError:
-						'Could not allocate more memory while %s. MaxOldSpaceSize reached.'
-						_: aString.
+						cCode: [
+							self
+								logError:
+								'Could not allocate more memory while %s. MaxOldSpaceSize reached.'
+								_: aString ]
+						inSmalltalk: [ "return nil in simulation as in C" ].
 					^ nil ].
 			headroom := maxOldSpaceSize - total.
 			headroom < ammount ifTrue: [
@@ -6367,15 +6380,18 @@ SpurMemoryManager >> growOldSpaceByAtLeast: minAmmount callingOperation: aString
 					< (minAmmount + (self baseHeaderSize * 2 + self bridgeSize))
 						ifTrue: [
 								self
-									logError:
-									'Required space is bigger than the headroom while %s. Could not allocate'
-									_: aString.
+									cCode: [
+										self
+											logError:
+											'Required space is bigger than the headroom while %s. Could not allocate'
+											_: aString ]
+									inSmalltalk: [ "return nil in simulation as in C" ].
 								^ nil ].
 					ammount := headroom ] ].
 
 	start := coInterpreter ioUTCMicrosecondsNow.
 	(segmentManager addSegmentOfSize: ammount)
-		ifNil: [ ^ 0 ]
+		ifNil: [ ^ nil ]
 		ifNotNil: [ :segInfo |
 				| freeChunk |
 				self assimilateNewSegment: segInfo.
@@ -6892,9 +6908,9 @@ SpurMemoryManager >> initialize [
 
 	remapBuffer := Array new: RemapBufferSize.
 	remapBufferCount := extraRootCount := 0. "see below"
-	freeListsMask := totalFreeOldSpace := lowSpaceThreshold := 0.
+	freeListsMask := totalFreeOldSpace := lowSpaceThreshold := bytesTenuredDuringGC := 0.
 	checkForLeaks := 0.
-	needGCFlag := signalLowSpace := marking := heapInitialized := false.
+	needGCFlag := needFullGCBeforeScavenge := signalLowSpace := marking := heapInitialized := false.
 	becomeEffectsFlags := gcPhaseInProgress := 0.
 	gcSweepEndUsecs := 0.
 
@@ -13166,19 +13182,58 @@ SpurMemoryManager >> sufficientSpaceAfterGC: numBytes [
 	 which is a stop-the-world a young generation reclaimer.  In Spur
 	 we run the scavenger.  Answer if space is not low."
 
-	| heapSizePostGC |
+	| heapSizePostGC pastSpaceSize didFullGC growthFailed |
+	<var: #heapSizePostGC type: #usqInt>
+	<var: #pastSpaceSize type: #usqInt>
 	self assert: numBytes = 0.
+	didFullGC := false.
+	bytesTenuredDuringGC := 0.
+	"If a previous low-space condition could not grow oldSpace, run a fullGC
+	 before scavenging so dead old-space objects dropped by an OutOfMemory
+	 handler are reclaimed before the scavenger tries to tenure into oldSpace."
+	needFullGCBeforeScavenge ifTrue: [
+		needFullGCBeforeScavenge := false.
+		self fullGC.
+		didFullGC := true ].
 	self scavengingGCTenuringIf: TenureByAge.
 	heapSizePostGC := segmentManager totalOldSpaceCapacity
 	                  - totalFreeOldSpace.
-	(heapSizePostGC - heapSizeAtPreviousGC) asFloat
-	/ heapSizeAtPreviousGC >= heapGrowthToSizeGCRatio ifTrue: [
-		self fullGC ].
+	(didFullGC not and: [
+		 (heapSizePostGC - heapSizeAtPreviousGC) asFloat
+		 / heapSizeAtPreviousGC >= heapGrowthToSizeGCRatio ]) ifTrue: [
+		self fullGC.
+		didFullGC := true ].
+	growthFailed := false.
 	[
 	totalFreeOldSpace < growHeadroom and: [
 		(self growOldSpaceByAtLeast: 0 callingOperation: 'ensuring sufficient space after GC')
-			notNil ] ] whileTrue: [
+			ifNil: [
+				growthFailed := true.
+				false ]
+			ifNotNil: [ true ] ] ] whileTrue: [
 		totalFreeOldSpace >= growHeadroom ifTrue: [ ^ true ] ].
+	"If oldSpace could not grow to maintain growHeadroom AND scavenging during
+	 this GC tenured objects into oldSpace, run a fullGC when free oldSpace is
+	 below pastSpace, at least pastSpace was tenured, or oldSpace grew by at
+	 least pastSpace since the last fullGC.
+	 Only signal OutOfMemory if free oldSpace is still critically low and either
+	 free oldSpace is below pastSpace or at least pastSpace was tenured."
+	pastSpaceSize := scavenger pastSpace spaceSize.
+	(growthFailed and: [
+		 bytesTenuredDuringGC > 0 and: [
+			 totalFreeOldSpace < pastSpaceSize
+				 or: [ bytesTenuredDuringGC >= pastSpaceSize
+					 or: [ heapSizePostGC > heapSizeAtPreviousGC
+						 and: [ heapSizePostGC - heapSizeAtPreviousGC >= pastSpaceSize ] ] ] ] ]) ifTrue: [
+		didFullGC ifFalse: [ self fullGC ].
+		(lowSpaceThreshold > 0 and: [
+			 totalFreeOldSpace < pastSpaceSize
+				 or: [ totalFreeOldSpace < (scavenger eden spaceSize + pastSpaceSize)
+					 and: [ bytesTenuredDuringGC >= pastSpaceSize ] ] ])
+			ifTrue: [
+				needFullGCBeforeScavenge := true.
+				lowSpaceThreshold := 0. "avoid signalling low space twice"
+				^ false ] ].
 	lowSpaceThreshold > totalFreeOldSpace ifTrue: [ "space is low"
 		lowSpaceThreshold := 0. "avoid signalling low space twice"
 		^ false ].
