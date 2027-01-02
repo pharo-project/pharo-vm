@@ -2534,6 +2534,13 @@ CoInterpreter >> flushBecommedClassesInMethodZone [
 	cogit unlinkSendsLinkedForInvalidClasses
 ]
 
+{ #category : 'object memory support' }
+CoInterpreter >> flushExpungedClassesInMethodZone [
+	"Classes were removed from the class table. (The method cache is emptied before a full GC.)"
+	<inline: true>
+	cogit unlinkSendsLinkedForInvalidClasses
+]
+
 { #category : 'plugin primitive support' }
 CoInterpreter >> flushExternalPrimitiveOf: methodObj [
 	"methodObj is a CompiledMethod containing an external primitive.

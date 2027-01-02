@@ -6147,6 +6147,11 @@ StackInterpreter >> flushBecommedClassesInMethodZone [
 	"This is just a stub for the CoInterpreter"
 ]
 
+{ #category : 'object memory support' }
+StackInterpreter >> flushExpungedClassesInMethodZone [
+	"This is just a stub for the CoInterpreter"
+]
+
 { #category : 'plugin primitive support' }
 StackInterpreter >> flushExternalPrimitiveOf: methodObj [
 	"methodObj is a CompiledMethod. If it contains an external primitive,
