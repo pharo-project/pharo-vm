@@ -29,6 +29,36 @@ VMSpurScavengeWeakTest >> testNewWeakObjectShouldHaveClassIndexOfItsClass [
 ]
 
 { #category : 'tests' }
+VMSpurScavengeWeakTest >> testScavengeOldWeakObjectReferencingForwarderToYoungShouldKeepIt [
+
+	"The old referent of a weak object may be a forwarder to a young object: the forwarder is remembered, so the
+	 young object survives, and the weak object still leads to it."
+	| weakObject oldObject youngObject hash arrFrom arrTo |
+	self createWeakArrayClass.
+	weakObject := self newWeakObjectOfSize: 2.
+	memory coInterpreter newMethod: weakObject.
+	memory flushNewSpace.
+	weakObject := memory remapObj: weakObject.
+	oldObject := self newOldSpaceObjectWithSlots: 1.
+	youngObject := self newObjectWithSlots: 1.
+	hash := memory hashBitsOf: youngObject.
+	memory storePointer: 0 ofObject: weakObject withValue: oldObject.
+	memory storePointer: 1 ofObject: weakObject withValue: self newZeroSizedObject.
+	arrFrom := self newArrayWithSlots: 1.
+	arrTo := self newArrayWithSlots: 1.
+	memory storePointer: 0 ofObject: arrFrom withValue: oldObject.
+	memory storePointer: 0 ofObject: arrTo withValue: youngObject.
+	memory become: arrFrom with: arrTo twoWay: false copyHash: false.
+	self assert: (memory isForwarded: oldObject).
+	self assert: (memory isRemembered: oldObject).
+
+	memory doScavenge: 1 "TenureByAge".
+
+	self assert: (memory hashBitsOf: (memory followField: 0 ofObject: weakObject)) equals: hash.
+	self assert: (memory fetchPointer: 1 ofObject: weakObject) equals: memory nilObject
+]
+
+{ #category : 'tests' }
 VMSpurScavengeWeakTest >> testScavengeOldWeakObjectReferencingNonSurvivorShouldBeNilled [
 
 	| weakObjectOop nonWeakObjectOop nonWeakObjectHash nilHash |
