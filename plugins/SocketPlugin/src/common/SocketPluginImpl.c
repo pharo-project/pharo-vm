@@ -338,7 +338,13 @@ sqInt socketShutdown(void)
 
 /***      miscellaneous sundries           ***/
 
-/* set linger on a connected stream */
+/* set linger on a connected stream.
+ * Sockets get no linger time when they connect or are accepted.  On Linux,
+ * close() waits for the linger time even on a non-blocking socket, and the
+ * whole VM stops with it while the other end does not read.  Without it,
+ * close() only starts the closing and the system sends the queued data in the
+ * background.
+ */
 
 static void setLinger(int fd, int flag)
 {
@@ -501,7 +507,6 @@ static void acceptHandler(sqInt fd, void *data, int flags)
       else /* newSock >= 0 -- connection accepted */
 	{
 	  pss->sockState= Connected;
-	  setLinger(newSock, 1);
 	  if (pss->multiListen)
 	    {
 			logTrace("acceptHandler: multiListen old: %d new: %d", fd, newSock);
@@ -569,7 +574,6 @@ static void connectHandler(sqInt fd, void *data, int flags)
 	    pss->sockState= Unconnected;
 	  } else {
       pss->sockState= Connected;
-      setLinger(pss->s, 1);
 	  }
   }
   notify(pss, CONN_NOTIFY);
@@ -949,7 +953,6 @@ void sqSocketConnectToPort(SocketPtr s, sqInt addr, sqInt port)
 
 	  SOCKETSTATE(s)= Connected;
 	  notify(PSP(s), CONN_NOTIFY);
-	  setLinger(SOCKET(s), 1);
 	}
       else
 	{
@@ -2346,7 +2349,6 @@ void sqSocketConnectToAddressSize(SocketPtr s, char *addr, sqInt addrSize)
 		
 	  SOCKETSTATE(s)= Connected;
 	  notify(PSP(s), CONN_NOTIFY);
-	  setLinger(SOCKET(s), 1);
 	}
       else {
 		  int lastError = getLastSocketError();
