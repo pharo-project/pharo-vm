@@ -518,6 +518,7 @@ VMImageReadingTest >> testSavedImageRelocatesPermanentSpaceAlone [
 	"Move the initial image to saveConfig, create cross-space references, and save."
 	self saveImage.
 	self loadImageWithMemoryMapConfiguration: saveConfig.
+	interpreter initStackPages.
 	self assert: memory getMemoryMap oldSpaceStart equals: 16r40000000000.
 
 	oldObj := self newOldSpaceObjectWithSlots: 1.
