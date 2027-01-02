@@ -48,6 +48,19 @@ VMSelectorsInZoneTest >> testSelectorOfMethodIsThereAndAnotherIsNot [
 ]
 
 { #category : 'tests' }
+VMSelectorsInZoneTest >> testSelectorThatBecameAnotherIsThere [
+
+	| old new method |
+	old := self selectorWithHash: 1234.
+	new := self selectorWithHash: 1235.
+	method := self jitMethod: (self findMethod: #methodToCompile) selector: old.
+	memory forward: old to: new.
+	cogit followForwardedLiteralsIn: method.
+	self assert: method selector equals: new.
+	self assert: (cogit methodZone mayHaveSelector: new)
+]
+
+{ #category : 'tests' }
 VMSelectorsInZoneTest >> testSelectorsAreForgottenWithTheMethods [
 
 	| selector |
@@ -71,17 +84,4 @@ VMSelectorsInZoneTest >> testSelectorsOfSurvivorsAreThereAfterCompaction [
 	cogit methodZone compactCompiledCode.
 	self deny: (cogit methodZone mayHaveSelector: gone).
 	self assert: (cogit methodZone mayHaveSelector: kept)
-]
-
-{ #category : 'tests' }
-VMSelectorsInZoneTest >> testSelectorThatBecameAnotherIsThere [
-
-	| old new method |
-	old := self selectorWithHash: 1234.
-	new := self selectorWithHash: 1235.
-	method := self jitMethod: (self findMethod: #methodToCompile) selector: old.
-	memory forward: old to: new.
-	cogit followForwardedLiteralsIn: method.
-	self assert: method selector equals: new.
-	self assert: (cogit methodZone mayHaveSelector: new)
 ]
