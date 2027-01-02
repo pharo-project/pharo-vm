@@ -227,6 +227,17 @@ sqAllocateMemory(usqInt minHeapSize, usqInt desiredHeapSize, usqInt desiredBaseA
 	}
 #endif
 
+#if defined(MADV_HUGEPAGE)
+	/* Where /sys/kernel/mm/transparent_hugepage/enabled is "madvise" (Ubuntu,
+	 * Fedora), Linux gives huge pages only to the memory that asks for them.
+	 * The garbage collector reads the heap in no particular order: with small
+	 * pages, many of these reads miss the TLB. This is only advice: if the
+	 * kernel does not follow it, the heap stays on small pages. */
+	if (heap) {
+		madvise(heap, heapLimit, MADV_HUGEPAGE);
+	}
+#endif
+
 	logDebug("Requested memory size: %zu at: %p, aligned size: %zu at: %p, obtained at: %p" , desiredHeapSize, desiredBaseAddress, heapLimit, desiredBaseAddressAligned, heap);
 	return (usqInt) heap;
 }
