@@ -62,13 +62,19 @@ void worker_enter_callback(Runner* runner, CallbackInvocation* invocation){
 }
 
 void worker_callback_return(Runner* worker, CallbackInvocation *invocation){
+    // The worker can be in a join that waits for this thread.
+    Semaphore *returned = invocation->payload;
+    if (returned) {
+        returned->signal(returned);
+        return;
+    }
     WorkerTask *task = worker_task_new_callback(invocation);
     worker_add_call((Worker*)worker, task);
 }
 
 void worker_callback_prepare(Runner* worker, CallbackInvocation *invocation){
-	// If we are in the same thread that the runner, I will just put NULL, this is a mark to the process to handle callbacks from other threads.
-	// If the thread is other, I will put a platform semaphore, so the callback invocator can wait on it, and the runner loop signals it.
+	// Inline callbacks use the nested worker loop.
+	// A foreign caller waits for the VM to signal its own semaphore.
 
   // threads should be compared using pthread_equal(), since binary comparison == is not portable
 	if(pthread_equal(((Worker*)worker)->selfThread, pthread_self())){

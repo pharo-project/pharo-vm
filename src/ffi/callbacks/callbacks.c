@@ -1,13 +1,29 @@
 #include "callbacks.h"
 #include "worker.h"
+#include "pharovm/semaphores/platformSemaphore.h"
 
 TSQueue* callbackQueue = NULL;
+
+/* Keep the callback stack in the same order as the queue.
+ * Release the lock before a callback waits or returns. */
+static Semaphore *callbackStackLock = NULL;
+
+int callback_try_pop(Runner *runner, CallbackInvocation *invocation) {
+    callbackStackLock->wait(callbackStackLock);
+    int isTop = runner->callbackStack == invocation;
+    if (isTop)
+        runner->callbackStack = invocation->previous;
+    callbackStackLock->signal(callbackStackLock);
+    return isTop;
+}
 
 void queue_add_pending_callback(CallbackInvocation *callback) {
 	threadsafe_queue_put(callbackQueue, callback);
 }
 
 void initilizeCallbacks(int pharo_semaphore_index){
+    if(callbackStackLock == NULL)
+        callbackStackLock = platform_semaphore_new(1);
     callbackQueue = threadsafe_queue_new(pharo_semaphore_new(pharo_semaphore_index));
 }
 
@@ -21,12 +37,14 @@ static void callbackFrontend(ffi_cif *cif, void *ret, void* args[], void* cbPtr)
     
     // Push callback invocation into a callback stack
     // This callback stack is used to validate that callbacks return in order
+    callbackStackLock->wait(callbackStackLock);
     invocation.previous = callback->runner->callbackStack;
     callback->runner->callbackStack = &invocation;
     
     callback->runner->callbackPrepareInvocation(callback->runner, &invocation);
 
     queue_add_pending_callback(&invocation);
+    callbackStackLock->signal(callbackStackLock);
 	
 	// Manage callouts while waiting this callback to return
 	callback->runner->callbackEnterFunction(callback->runner, &invocation);
