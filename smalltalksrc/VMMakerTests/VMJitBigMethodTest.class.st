@@ -141,6 +141,7 @@ VMJitBigMethodTest >> testMethodBiggerThanACompactionFreesIsRefusedInSmallCodeZo
 	 a compaction frees: the method is refused for good, not for lack of space."
 
 	| method |
+	self timeLimit: 5 minutes.
 	method := self newMethodAddingOne: 3000.
 
 	self assert: (self cog: method) isNil.
