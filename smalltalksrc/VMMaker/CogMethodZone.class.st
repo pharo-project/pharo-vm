@@ -167,6 +167,13 @@ CogMethodZone >> allocationLimit [
 	^limitAddress - (methodCount * objectMemory wordSize)
 ]
 
+{ #category : 'compaction' }
+CogMethodZone >> amountToFreeForCompaction [
+	"Answer how much of the zone a compaction tries to leave free, currently a quarter."
+	<inline: true>
+	^self effectiveLimit - baseAddress // 4 "4 needs to be e.g. a start-up parameter"
+]
+
 { #category : 'as yet unclassified' }
 CogMethodZone >> baseAddress [ 
 
@@ -358,12 +365,11 @@ CogMethodZone >> freeMethod: cogMethod [
 { #category : 'compaction' }
 CogMethodZone >> freeOlderMethodsForCompaction [
 	"Free methods, preferring older methods for compaction, up to some fraction, currently a quarter."
-	| zoneSize amountToFree initialFreeSpace freedSoFar freeableUsage cogMethod |
+	| amountToFree initialFreeSpace freedSoFar freeableUsage cogMethod |
 	<var: #cogMethod type: #'CogMethod *'>
-	zoneSize := self effectiveLimit - baseAddress.
 	initialFreeSpace := self effectiveLimit - mzFreeStart + methodBytesFreedSinceLastCompaction.
 	freedSoFar := initialFreeSpace.
-	amountToFree := zoneSize // 4. "4 needs to be e.g. a start-up parameter"
+	amountToFree := self amountToFreeForCompaction.
 	freeableUsage := 0.
 	[cogMethod := cogit cCoerceSimple: baseAddress to: #'CogMethod *'.
 	 [cogMethod asUnsignedInteger < mzFreeStart

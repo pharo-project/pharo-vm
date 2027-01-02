@@ -11,10 +11,10 @@ In C I look like
 	    unsigned        cmRefersToYoung : 1;
 	    unsigned        cmIsUnlinked : 1;
 	    unsigned        cmUsageCount : 3;
-	    unsigned        stackCheckOffset : 16;
+	    unsigned        stackCheckOffset : 12;
 	
-	    unsigned short blockSize;
-	    unsigned short blockEntryOffset;
+	    unsigned        blockSize : 24;
+	    unsigned        picUsage : 8;
 	
 	    sqInt   methodObject;
 	    sqInt   methodHeader;
@@ -87,7 +87,9 @@ CogMethod class >> initialize [
 	"see instVarNamesAndTypesForTranslationDo:"
 	CMMaxUsageCount		:= (2 raisedTo: 3) - 1.
 	MaxStackCheckOffset	:= (2 raisedTo: 12) - 1.
-	MaxMethodSize		:= (2 raisedTo: 16) - 1
+	"blockSize has 24 bits, but a branch from one end of a method to the other must reach:
+	 a conditional branch of ARMv8 and any jump of RISC-V span 1Mb."
+	MaxMethodSize		:= (2 raisedTo: 20) - 8
 ]
 
 { #category : 'translation' }
@@ -114,8 +116,8 @@ CogMethod class >> instVarNamesAndTypesForTranslationDo: aBinaryBlock [
 						 ([ 'cbUsesInstVars' ] -> [ #( unsigned #Boolean ' : 1' ) ]).
 						 ([ 'cmUnusedFlags' ] -> [ #( unsigned ' : 2' ) ]).
 						 ([ 'stackCheckOffset' ] -> [ #( unsigned ' : 12' ) ]). "See MaxStackCheckOffset in initialize. a.k.a. picNumCases"
-						 ([ 'blockSize' ] -> [ #'unsigned short' ]). "See MaxMethodSize in initialize"
-						 ([ 'picUsage' ] -> [ #'unsigned short' ]).
+						 ([ 'blockSize' ] -> [ #( unsigned ' : 24' ) ]). "See MaxMethodSize in initialize"
+						 ([ 'picUsage' ] -> [ #( unsigned ' : 8' ) ]). "Only ever a saved cmUsageCount, see CogMethodZone>>savePICUsageCount:"
 						 ([ 'homeOffset' ] -> [ #'unsigned short' ]).
 						 ([ 'startpc' ] -> [ #'unsigned short' ]).
 						 ([ 'padToWord' ] -> [ #( #BaseHeaderSize 8 'unsigned int' ) ]).

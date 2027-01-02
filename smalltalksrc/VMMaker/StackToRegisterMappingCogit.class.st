@@ -436,7 +436,10 @@ StackToRegisterMappingCogit class >> mustBeGlobalAndExport: var [
 { #category : 'translation' }
 StackToRegisterMappingCogit class >> mustBeGlobalInFile: var [
 
-	^ #( #aMethodLabel #generatorTable ) includes: var
+	"A variable that only one method uses becomes a local variable of its function: these would
+	 lose their value between two calls."
+
+	^ #( #aMethodLabel #generatorTable #numAllocatedAbstractOpcodes ) includes: var
 ]
 
 { #category : 'accessing' }

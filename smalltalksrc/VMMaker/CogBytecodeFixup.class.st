@@ -60,10 +60,8 @@ CogBytecodeFixup class >> instVarNamesAndTypesForTranslationDo: aBinaryBlock [
 						[ivn caseOf: {
 							['targetInstruction']				-> [#'AbstractInstruction *'].
 							['mergeSimStack']				-> [#'SimStackEntry *'].
-							['instructionIndex']				-> [#'unsigned short'].
+							['instructionIndex']				-> [#'unsigned int'].
 							['simStackPtr']					-> [#'unsigned char'].
-							['simNativeStackPtr']			-> [#'short'].
-							['simNativeStackSize']			-> [#'unsigned short'].
 							['isTargetOfBackwardBranch']	-> [#char] }])]
 ]
 

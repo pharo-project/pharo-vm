@@ -43,7 +43,7 @@ CogMethodSurrogate32 class >> offsetOf: aByteSymbol [
 		{
 			[#objectHeader]		-> [0].
 			[#cmNumArgs]			-> [0 + baseHeaderSize].	
-			[#picUsage]			-> [6 + baseHeaderSize].
+			[#picUsage]			-> [7 + baseHeaderSize].
 			[#methodObject]		-> [8 + baseHeaderSize].
 			[#methodHeader]		-> [12 + baseHeaderSize].
 			[#selector]			-> [16 + baseHeaderSize].
@@ -52,14 +52,20 @@ CogMethodSurrogate32 class >> offsetOf: aByteSymbol [
 
 { #category : 'accessing' }
 CogMethodSurrogate32 >> blockSize [
-	^memory unsignedShortAt: address + 4 + baseHeaderSize
+	^(memory unsignedShortAt: address + 4 + baseHeaderSize)
+		+ ((memory unsignedByteAt: address + 6 + baseHeaderSize) bitShift: 16)
 ]
 
 { #category : 'accessing' }
 CogMethodSurrogate32 >> blockSize: aValue [
-	^memory
+	self assert: (aValue between: 0 and: 16rFFFFFF).
+	memory
 		unsignedShortAt: address + baseHeaderSize + 4
-		put: aValue
+		put: (aValue bitAnd: 16rFFFF).
+	memory
+		unsignedByteAt: address + baseHeaderSize + 6
+		put: (aValue bitShift: -16).
+	^aValue
 ]
 
 { #category : 'accessing' }
@@ -217,13 +223,14 @@ CogMethodSurrogate32 >> picHasMNUCaseOrCMIsFullBlock: aValue [
 
 { #category : 'accessing' }
 CogMethodSurrogate32 >> picUsage [
-	^memory unsignedShortAt: address + 6 + baseHeaderSize
+	^memory unsignedByteAt: address + 7 + baseHeaderSize
 ]
 
 { #category : 'accessing' }
 CogMethodSurrogate32 >> picUsage: aValue [
+	self assert: (aValue between: 0 and: 16rFF).
 	^memory
-		unsignedShortAt: address + baseHeaderSize + 6
+		unsignedByteAt: address + baseHeaderSize + 7
 		put: aValue
 ]
 
