@@ -45,6 +45,9 @@ objectRepresentation
 megamorphicICList
 	- the head of the list of megamorphic ICs
 
+selectorsInZone
+	- a byte for every value of the low bits of an identity hash, not 0 when a method or PIC in the zone may have a selector with such a hash. A byte is set when a method or PIC gets its selector and cleared only when the zone is compacted or emptied, so 0 is certain and anything else is a hint
+
 unpairedMethodList
 	- the head of the list of Cog methods with no associated CompiledMethod object (Newspeak only)
 
@@ -69,7 +72,8 @@ Class {
 		'cogit',
 		'objectMemory',
 		'percentageToEnsureRelease',
-		'megamorphicICList'
+		'megamorphicICList',
+		'selectorsInZone'
 	],
 	#pools : [
 		'CogMethodConstants',
@@ -88,7 +92,10 @@ CogMethodZone class >> declareCVarsIn: aCCodeGenerator [
 	
 	self declareC: #(youngReferrers mzFreeStart baseAddress limitAddress unpairedMethodList)
 		as: #usqInt
-		in: aCCodeGenerator
+		in: aCCodeGenerator.
+	aCCodeGenerator
+		var: #selectorsInZone
+		declareC: 'unsigned char selectorsInZone[', self basicNew selectorsInZoneSize printString, ']'
 ]
 
 { #category : 'translation' }
@@ -240,6 +247,7 @@ CogMethodZone >> compactCompiledCode [
 	objectHeaderValue := objectMemory nullHeaderForMachineCodeMethod.
 	source := coInterpreter cCoerceSimple: baseAddress to: #'CogMethod *'.
 	self voidMegamorphicICList. "The list will be rebuilt with the current live set"
+	self forgetSelectors. "Likewise"
 	methodCount := 0.
 	[ source < self limitZony and: [ source cmType ~= CMFree ] ]
 		whileTrue: [
@@ -250,6 +258,7 @@ CogMethodZone >> compactCompiledCode [
 			SistaVM ifTrue: [ self clearSavedPICUsageCount: source ].
 			source cmType = CMMegamorphicIC ifTrue: [
 				self addToMegamorphicICList: source ].
+			self noteSelector: source selector.
 			methodCount := methodCount + 1.
 			source := self methodAfter: source ].
 	source >= self limitZony ifTrue: [
@@ -283,6 +292,7 @@ CogMethodZone >> compactCompiledCode [
 						self addToMegamorphicICList: dest ] ].
 			dest cmUsageCount > 0 ifTrue: [
 				dest cmUsageCount: dest cmUsageCount // 2 ].
+			self noteSelector: dest selector.
 			dest := self methodAfter: dest ].
 		"One would like to write `source := self methodAfter: source` here.
 		 That's not possible because we nuked it from existence. This here is
@@ -325,6 +335,12 @@ CogMethodZone >> followForwardedLiteralsInMegamorphicICList [
 	[megamorphicIC notNil] whileTrue:
 		[cogit followForwardedLiteralsIn: megamorphicIC.
 		 megamorphicIC := self cCoerceSimple: megamorphicIC nextMegamorphicIC to: #'CogMethod *'.]
+]
+
+{ #category : 'selectors' }
+CogMethodZone >> forgetSelectors [
+	0 to: self selectorsInZoneSize - 1 do:
+		[:i| selectorsInZone at: i put: 0]
 ]
 
 { #category : 'compaction' }
@@ -393,7 +409,9 @@ CogMethodZone >> freeStart: zoneLimit [
 CogMethodZone >> initialize [
 	"Make youngReferrers arithmetic for addressIsInCodeZone:"
 	youngReferrers := methodCount := methodBytesFreedSinceLastCompaction := 0.
-	compactionInProgress := false
+	compactionInProgress := false.
+	self cCode: '' inSmalltalk:
+		[selectorsInZone := CArrayAccessor on: (ByteArray new: self selectorsInZoneSize)]
 ]
 
 { #category : 'young referers' }
@@ -427,8 +445,16 @@ CogMethodZone >> manageFrom: theStartAddress to: theLimitAddress [
 	mzFreeStart := baseAddress := theStartAddress.
 	youngReferrers := limitAddress := theLimitAddress.
 	megamorphicICList := nil.
+	self forgetSelectors.
 	methodBytesFreedSinceLastCompaction := 0.
 	methodCount := 0
+]
+
+{ #category : 'selectors' }
+CogMethodZone >> mayHaveSelector: aSelector [
+	"Answer false only when no method and no PIC in the zone has the selector."
+	^(objectMemory isImmediate: aSelector)
+	  or: [(selectorsInZone at: (self selectorIndexOf: aSelector)) ~= 0]
 ]
 
 { #category : 'accessing' }
@@ -530,6 +556,14 @@ CogMethodZone >> methodsDo: aBlock [
 		[cogMethod cmType ~= CMFree ifTrue:
 			[aBlock value: cogMethod].
 		 cogMethod := self methodAfter: cogMethod]"
+]
+
+{ #category : 'selectors' }
+CogMethodZone >> noteSelector: aSelector [
+	"A method or PIC in the zone has the selector. To be sent whenever one gets its selector,
+	 also when it gets another because its selector became another object."
+	(objectMemory isImmediate: aSelector) ifFalse:
+		[selectorsInZone at: (self selectorIndexOf: aSelector) put: 1]
 ]
 
 { #category : 'accessing' }
@@ -875,6 +909,20 @@ CogMethodZone >> savePICUsageCount: cogMethod [
 		[cogMethod
 			picUsage: cogMethod cmUsageCount;
 			cmUsageCount: 0]
+]
+
+{ #category : 'selectors' }
+CogMethodZone >> selectorIndexOf: aSelector [
+	<inline: true>
+	"The identity hash stays when the collector moves the selector. hashBitsOf: gives it one if it has none."
+	^(objectMemory hashBitsOf: aSelector) bitAnd: self selectorsInZoneSize - 1
+]
+
+{ #category : 'selectors' }
+CogMethodZone >> selectorsInZoneSize [
+	"A power of two. A zone of the default size holds a few thousand methods and PICs."
+	<cmacro: '() 65536'>
+	^65536
 ]
 
 { #category : 'initialization' }

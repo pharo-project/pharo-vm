@@ -224,3 +224,13 @@ VMSimpleStackBasedCogitMegamorphicPICTest >> testRelinkCallSiteToMegamorphicICCa
 		assert: machineSimulator instructionPointerRegisterValue
 		equals: createdPic asInteger + cogit entryOffset
 ]
+
+{ #category : 'tests - PIC' }
+VMSimpleStackBasedCogitMegamorphicPICTest >> testZoneMayHaveSelectorOfMegamorphicIC [
+
+	| selector |
+	selector := memory trueObject.
+	self deny: (cogit methodZone mayHaveSelector: selector).
+	cogit cogMegamorphicICSelector: selector numArgs: 1.
+	self assert: (cogit methodZone mayHaveSelector: selector)
+]

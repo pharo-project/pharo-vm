@@ -5973,6 +5973,7 @@ Cogit >> fillInMegamorphicICHeader: pic numArgs: numArgs selector: selector [
 	methodZone addToMegamorphicICList: pic.
 	pic methodHeader: 0.
 	pic selector: selector.
+	methodZone noteSelector: selector.
 	pic cmNumArgs: numArgs.
 	(pic cmRefersToYoung: (objectMemory isYoung: selector)) ifTrue:
 		[methodZone addToYoungReferrers: pic].
@@ -6009,6 +6010,7 @@ Cogit >> fillInMethodHeader: method size: size selector: selector [
 		ifFalse: [ coInterpreter rawHeaderOf: methodObj put: method asInteger ].
 	method methodHeader: methodHeader.
 	method selector: selector.
+	methodZone noteSelector: selector.
 	method cmNumArgs: (coInterpreter argumentCountOfMethodHeader: methodHeader).
 	(method cmRefersToYoung: hasYoungReferent) ifTrue:
 		[methodZone addToYoungReferrers: method].
@@ -6042,6 +6044,7 @@ Cogit >> fillInPICHeader: pic numArgs: numArgs numCases: numCases hasMNUCase: ha
 	pic methodObject: 0.
 	pic methodHeader: 0.
 	pic selector: selector.
+	methodZone noteSelector: selector.
 	pic cmNumArgs: numArgs.
 	pic cmRefersToYoung: false.
 	pic cmUsageCount: self initialPICUsageCount.
@@ -6177,6 +6180,7 @@ Cogit >> followForwardedLiteralsIn: cogMethod [
 	self enableCodeZoneWriteDuring: [ 
 		(objectMemory shouldRemapOop: cogMethod selector) ifTrue: [ 
 			cogMethod selector: (objectMemory remapObj: cogMethod selector).
+			methodZone noteSelector: cogMethod selector.
 			(objectMemory isYoung: cogMethod selector) ifTrue: [ 
 				methodZone ensureInYoungReferrers: cogMethod ] ].
 		self
@@ -6204,6 +6208,7 @@ Cogit >> followForwardedMethods [
 				 objectMemory isOopForwarded: cogMethod selector ]) ifTrue: [ | followed |
 				followed := objectMemory followForwarded: cogMethod selector.
 				cogMethod selector: followed.
+				methodZone noteSelector: followed.
 				(objectMemory isYoung: followed) ifTrue:
 					[methodZone ensureInYoungReferrers: cogMethod] ].
 			cogMethod cmType = CMMethod ifTrue: [ 
@@ -8911,6 +8916,7 @@ Cogit >> mapObjectReferencesInMachineCodeForBecome [
 			 cogMethod cmType ~= CMFree ifTrue:
 				[self assert: (self cogMethodDoesntLookKosher: cogMethod) = 0.
 				 cogMethod selector: (objectRepresentation remapOop: cogMethod selector).
+				 methodZone noteSelector: cogMethod selector.
 				 cogMethod cmType = CMPolymorphicIC
 					ifTrue:
 						[((objectMemory isYoung: cogMethod selector)
@@ -9140,6 +9146,7 @@ Cogit >> markAndTraceLiteralsIn: cogMethod [
 		markAndTraceLiteral: cogMethod selector
 		in: cogMethod
 		at: (self addressOf: cogMethod selector put: [:val| cogMethod selector: val]).
+	methodZone noteSelector: cogMethod selector. "It may have been followed."
 	self maybeMarkCountersIn: cogMethod.
 	self mapFor: cogMethod
 		 performUntil: #markLiterals:pc:method:
@@ -9387,6 +9394,7 @@ Cogit >> markLiteralsAndUnlinkUnmarkedSendsIn: cogMethod [
 		markAndTraceLiteral: cogMethod selector
 		in: cogMethod
 		at: (self addressOf: cogMethod selector put: [:val| cogMethod selector: val]).
+	methodZone noteSelector: cogMethod selector. "It may have been followed."
 	self maybeMarkCountersIn: cogMethod.
 	self mapFor: cogMethod
 		 performUntil: #markLiteralsAndUnlinkIfUnmarkedSend:pc:method:
@@ -11253,6 +11261,7 @@ Cogit >> setSelectorOf: cogMethod to: aSelectorOop [
 
 	self enableCodeZoneWriteDuring: [   
 		cogMethod selector: aSelectorOop.
+		methodZone noteSelector: aSelectorOop.
 		(objectMemory isYoung: aSelectorOop) ifTrue:
 			[methodZone ensureInYoungReferrers: cogMethod] ].
 ]
@@ -11844,6 +11853,10 @@ Cogit >> unlinkSendsOf: selector isMNUSelector: isMNUSelector [
 	| cogMethod mustScanAndUnlink |
 	<var: #cogMethod type: #'CogMethod *'>
 	methodZoneBase ifNil: [^self].
+
+	"Most selectors are not in the zone at all, for example those of new methods.
+	 For them the zone answers without a look at every method."
+	(isMNUSelector or: [methodZone mayHaveSelector: selector]) ifFalse: [^self].
 
 	self enableCodeZoneWriteDuring: [  
 		cogMethod := self cCoerceSimple: methodZoneBase to: #'CogMethod *'.
