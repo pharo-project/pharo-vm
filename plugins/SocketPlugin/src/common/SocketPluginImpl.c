@@ -1485,6 +1485,13 @@ typedef struct
 # define SOL_TCP IPPROTO_TCP
 #endif
 
+/* On macOS, SO_LINGER uses ticks. Pharo uses seconds. */
+#ifdef SO_LINGER_SEC
+# define SQ_SO_LINGER SO_LINGER_SEC
+#else
+# define SQ_SO_LINGER SO_LINGER
+#endif
+
 static socketOption socketOptions[]= {
   { "SO_DEBUG",				SOL_SOCKET,	SO_DEBUG },
   { "SO_REUSEADDR",			SOL_SOCKET,	SO_REUSEADDR },
@@ -1494,7 +1501,7 @@ static socketOption socketOptions[]= {
   { "SO_RCVBUF",			SOL_SOCKET,	SO_RCVBUF },
   { "SO_KEEPALIVE",			SOL_SOCKET,	SO_KEEPALIVE },
   { "SO_OOBINLINE",			SOL_SOCKET,	SO_OOBINLINE },
-  { "SO_LINGER",			SOL_SOCKET,	SO_LINGER },
+  { "SO_LINGER",			SOL_SOCKET,	SQ_SO_LINGER },
   { "IP_TTL",				SOL_IP,		IP_TTL },
   { "IP_HDRINCL",			SOL_IP,		IP_HDRINCL },
   { "IP_MULTICAST_IF",			SOL_IP,		IP_MULTICAST_IF },
@@ -1586,7 +1593,7 @@ sqInt sqSocketSetOptionsoptionNameStartoptionNameSizeoptionValueStartoptionValue
 		  optionValueSize= sizeof(val);
 		  /* SO_LINGER takes a struct linger.  The value is the linger
 		     time in seconds, and 0 sets the option off. */
-		  if (opt->optlevel == SOL_SOCKET && opt->optname == SO_LINGER)
+		  if (opt->optlevel == SOL_SOCKET && opt->optname == SQ_SO_LINGER)
 		    {
 		      struct linger lin;
 		      memset(&lin, 0, sizeof(lin));
@@ -1636,12 +1643,12 @@ sqInt sqSocketGetOptionsoptionNameStartoptionNameSizereturnedValue(SocketPtr s, 
 		  int optval;	/* NOT sqInt */
 		  socklen_t optlen= sizeof(optval);
 
-		  if (opt->optlevel == SOL_SOCKET && opt->optname == SO_LINGER) {
+		  if (opt->optlevel == SOL_SOCKET && opt->optname == SQ_SO_LINGER) {
 			  /* The answer is the linger time, or 0 when the option is off. */
 			  struct linger lin;
 			  socklen_t linlen= sizeof(lin);
 
-			  if (getsockopt(PSP(s)->s, SOL_SOCKET, SO_LINGER, (void *)&lin, &linlen) < 0) {
+			  if (getsockopt(PSP(s)->s, opt->optlevel, opt->optname, (void *)&lin, &linlen) < 0) {
 				  success(false);
 				  return getLastSocketError();
 			  }
